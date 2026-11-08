@@ -40,7 +40,7 @@ is, proved it is undamaged, and been read end to end.** Nothing is touched befor
   combination this build cannot parse). Rejecting a file for the second kind is what made restore
   useless on a new PC.
 - **Backwards compatibility**: every backup taken by an earlier build is a raw copy of `config.json`.
-  `Inspect` recognises those, decrypts their legacy `ENC:` targets, and upgrades them. The guard that
+  `Inspect` recognises those and imports DPAPI/plain targets (flagging retired `ENC:` targets as unreadable). The guard that
   keeps this from reopening the old data-loss hole is a `JsonDocument` shape check: a `"Hotkeys"`
   array must be PRESENT IN THE FILE. A deserializer's default empty list is never good enough.
 - **Rollback**: `ConfigStore.SaveAllRollbackCopies("before-restore")` writes timestamped rollback copies of all active stores (`config.json`, `desktop_organizer.json`, and `screen_brightness.json`) before a restore replaces them. Any exception during import restores all snapshots; if the rollback itself fails, the message reports the backup paths to recover by hand.

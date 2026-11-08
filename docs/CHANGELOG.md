@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- **Rotated Release Code-Signing Certificate & Retired Static Legacy Key**: Replaced the pinned self-signed Authenticode release certificate in `AuthenticodeVerifier.PinnedSignerThumbprints` and `ssl-certificate/KeyPulse_CodeSigning.cer` (keeping private keys strictly outside git in `Cert:\CurrentUser\My`), and removed the retired static `Entropy`/`Entropy` AES fallback from `CryptoHelper`.
+
 ## [v2026.10.24.1040] - 2026-10-24
 
 ### Added
@@ -293,7 +296,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Release Channel Selector**: Users can switch between Stable and Beta release channels under Settings > About & Software Updates.
 - **In-Flight Download Cancellation & Indeterminate Progress**: Users can cancel long-running updates mid-download, with smooth indeterminate progress feedback for unmetered streams.
 - **Multi-Store Backup Rollback Protection**: Restore operations now automatically snapshot and roll back all secondary stores (`desktop_organizer.json`, `screen_brightness.json`) alongside `config.json`.
-- **Automated Changelog Release Gate**: Preflight and CI pipelines verify that `docs/CHANGELOG.md` contains documented entries under `## [Unreleased]
+- **Automated Changelog Release Gate**: Preflight and CI pipelines verify that `docs/CHANGELOG.md` contains documented entries under `## [Unreleased]`
 
 ## [v2026.10.24.1040] - 2026-10-24
 

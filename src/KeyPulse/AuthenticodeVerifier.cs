@@ -26,7 +26,7 @@ namespace KeyPulse
         /// <summary>SHA-1 thumbprints of release signing certificates (ssl-certificate\KeyPulse_CodeSigning.cer).</summary>
         public static readonly string[] PinnedSignerThumbprints =
         {
-            "0E602A471674F7308EB9F7DA23719DC69C8ECED6"
+            "48125533A4FAFBD490D75C251AE5FB30FABA0912"
         };
 
         internal const uint TRUST_E_NOSIGNATURE = 0x800B0100;

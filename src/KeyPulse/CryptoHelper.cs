@@ -1,5 +1,4 @@
-﻿using System;
-using System.IO;
+using System;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -14,16 +13,13 @@ namespace KeyPulse
     ///   1. NEVER return the stored cipher text when decryption fails. The old code did exactly that,
     ///      so a shortcut's target silently became the literal string "ENC:8Kd2..." and the shortcut
     ///      quietly stopped working with no explanation. Failure is reported, never disguised.
-    ///   2. The legacy "ENC:" fixed-key format is still READ so existing users keep their shortcuts,
-    ///      but it is never WRITTEN again. Anything loaded that way is re-saved as "DPAPI:".
+    ///   2. Retired "ENC:" entries are never decrypted with an embedded static key; TryUnprotect returns
+    ///      false so the caller flags TargetUnreadable cleanly instead of exposing a hardcoded key.
     /// </summary>
     public static class CryptoHelper
     {
         private const string DpapiPrefix = "DPAPI:";
         private const string LegacyPrefix = "ENC:";
-
-        private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("""");
-        private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("""");
 
         private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("KeyPulse.Target.v1");
 
@@ -92,36 +88,12 @@ namespace KeyPulse
 
             if (stored.StartsWith(LegacyPrefix, StringComparison.Ordinal))
             {
-                return TryDecryptLegacy(stored, out plainText);
+                Program.LogDebug("Retired legacy ENC: target encountered; flagging unreadable.");
+                return false;
             }
 
             plainText = stored;
             return true;
-        }
-
-        private static bool TryDecryptLegacy(string cipherText, out string plainText)
-        {
-            plainText = string.Empty;
-            try
-            {
-                var buffer = Convert.FromBase64String(cipherText.Substring(LegacyPrefix.Length));
-
-                using var aes = Aes.Create();
-                aes.Key = Entropy;
-                aes.IV = Entropy;
-
-                using var decryptor = aes.CreateDecryptor(aes.Key, aes.IV);
-                using var ms = new MemoryStream(buffer);
-                using var cs = new CryptoStream(ms, decryptor, CryptoStreamMode.Read);
-                using var sr = new StreamReader(cs, Encoding.UTF8);
-                plainText = sr.ReadToEnd();
-                return true;
-            }
-            catch (Exception ex)
-            {
-                Program.LogDebug("Legacy target could not be decrypted: " + ex.Message);
-                return false;
-            }
         }
     }
 }
