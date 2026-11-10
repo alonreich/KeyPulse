@@ -496,3 +496,6 @@ ssl-certificate/private/
 preview_icon*.png
 scratch_icon*.png
 test_out.ico
+
+*.cer
+*thumbprint*.txt
