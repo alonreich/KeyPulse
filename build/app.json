@@ -1,0 +1,44 @@
+{
+  "name": "KeyPulse",
+  "orchestrator": "build/RepoBuild/RepoBuild.csproj",
+  "version": {
+    "scheme": "calver",
+    "files": [
+      { "path": "version.txt" },
+      { "path": "Directory.Build.props", "xml": ["Version"] },
+      { "path": "src/KeyPulse/KeyPulse.csproj", "xml": ["Version"] },
+      { "path": "src/KeyPulse/app.manifest", "manifest": true }
+    ]
+  },
+  "changelog": { "path": "docs/CHANGELOG.md", "pending": "[Unreleased]", "format": "## [v{version}] - {date}" },
+  "checks": [
+    { "title": "Fix sentinels", "devRun": true, "run": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "build/VerifySentinels.ps1", "-RepoRoot", "{repo}"] },
+    { "title": "Regression tests", "run": ["dotnet", "test", "tests/KeyPulse.Tests/KeyPulse.Tests.csproj", "--nologo", "-v", "q"] },
+    { "when": "devrun", "title": "Dev sandbox", "run": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "build/DevSandbox.ps1", "-DevData", "%LOCALAPPDATA%/KeyPulse_DEV/data", "-KeepDir", "%LOCALAPPDATA%/KeyPulse_DEV/keep"] }
+  ],
+  "clean": ["compiled", "obj/StandaloneTemp"],
+  "outputDir": "compiled",
+  "build": [
+    { "title": "NativeAOT KeyPulse.exe {version}", "aot": true, "run": ["dotnet", "publish", "src/KeyPulse/KeyPulse.csproj", "-c", "Release", "-r", "win-x64", "-p:TreatWarningsAsErrors=true", "-p:PublishAot=true", "-p:SelfContained=true", "-p:Version={version}", "-p:AssemblyVersion={version}", "-p:FileVersion={version}", "-p:InformationalVersion={version}", "-nodeReuse:false", "-p:UseSharedCompilation=false", "-o", "obj/StandaloneTemp/NativeAot_final", "-v", "m"] },
+    { "move": { "from": "obj/StandaloneTemp/NativeAot_final/KeyPulse.exe", "to": "compiled/KeyPulse.exe" } },
+    { "delete": ["obj/StandaloneTemp"] },
+    { "sign": ["compiled/KeyPulse.exe"] }
+  ],
+  "outputs": ["compiled/KeyPulse.exe"],
+  "assets": ["compiled/KeyPulse.exe"],
+  "sign": { "thumbprintFiles": ["src/KeyPulse/AuthenticodeVerifier.cs"] },
+  "release": { "publish": "local", "keep": 5 },
+  "devRun": {
+    "project": "src/KeyPulse/KeyPulse.csproj",
+    "exe": "KeyPulse.exe",
+    "home": "%LOCALAPPDATA%/KeyPulse_DEV",
+    "args": ["run-ui"],
+    "env": {
+      "KEYPULSE_DEV_MODE": "1",
+      "KEYPULSE_DEV_HOME": "{devHome}",
+      "KEYPULSE_DEV_DATA_DIR": "{devHome}/data",
+      "KEYPULSE_DEV_UPDATE_SOURCE": "{repo}",
+      "KEYPULSE_DEV_LOG_DIR": "%TMP%/KeyPulse_DEV"
+    }
+  }
+}

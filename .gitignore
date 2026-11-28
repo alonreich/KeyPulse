@@ -499,3 +499,6 @@ test_out.ico
 
 *.cer
 *thumbprint*.txt
+
+build.log
+.dev-run/
