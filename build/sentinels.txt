@@ -48,7 +48,7 @@ TakeStagedAddTargets=src/KeyPulse/Program.cs
 ExitBusLockTimeoutMs=src/KeyPulse/App.axaml.cs
 
 # Free Signing, NativeAOT Desktop Shell, Icon Size & Focus Mode Guards
-Test-PinnedSignature=build/BuildPipeline.ps1
+# RETIRED Test-PinnedSignature=build/BuildPipeline.ps1 - signing moved to build/RepoBuild (pinned thumbprints are read from src/KeyPulse/AuthenticodeVerifier.cs)
 DesktopShellView=src/KeyPulse/DesktopOrganizerService.Shell.cs
 FolderView2GetViewModeAndIconSizeSlot=src/KeyPulse/DesktopOrganizerService.cs
 CollapseLinkedFocusLocked=src/KeyPulse/ScreenBrightnessService.FocusMode.cs

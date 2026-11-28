@@ -6,7 +6,7 @@
 .
 ├── .github/                 # GitHub workflows & CI/CD automation
 ├── build/                   # Release pipeline, verification sentinels, and dev sandbox scripts
-│   ├── BuildPipeline.ps1
+│   ├── RepoBuild/
 │   ├── DevSandbox.ps1
 │   ├── sentinels.txt
 │   └── VerifySentinels.ps1
@@ -14,12 +14,10 @@
 │   ├── build.log            # Mirrored build execution log (isolated from root)
 │   ├── build.result.txt     # One-line build verdict
 │   ├── scratch/             # Transient icon previews, test images, and scratch artifacts
-│   ├── BuildLog.ps1
 │   ├── Find_and_Remove_Comments.py
 │   ├── Manual_UnInstall.bat
 │   ├── Pull_Code_files.py
 │   ├── Redundant_Code_Finder.py
-│   └── SetConsoleFont.ps1
 ├── docs/                    # Architecture documentation, changelog, and changes history
 │   ├── index.md             # Task router: which architecture file to read for a change
 │   ├── architecture/        # One file per subsystem (see index.md)
