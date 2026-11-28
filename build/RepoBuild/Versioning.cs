@@ -9,6 +9,7 @@ internal static class Versioning
     {
         "short" => string.Create(CultureInfo.InvariantCulture, $"{utc.Year % 100}.{utc.Month}.{utc.Day * 100 + utc.Hour}.0"),
         "patch" => Bump(current),
+        "day" => string.Create(CultureInfo.InvariantCulture, $"{utc.Year % 100}.{utc.Month}.{utc.Day}"),
         _ => utc.ToString("yyyy.MM.dd.HHmm", CultureInfo.InvariantCulture),
     };
 

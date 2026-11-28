@@ -43,7 +43,7 @@ internal static class Release
         }
         string tag = "v" + ctx.Version;
         if (Cli.Git("rev-parse", "-q", "--verify", "refs/tags/" + tag).Exit == 0 || Cli.Git("ls-remote", "--tags", "origin", "refs/tags/" + tag).Out.Length > 0)
-            problems.Add($"The tag {tag} already exists. Versions follow the clock ({(cfg.Scheme == "short" ? "one per hour" : "one per minute")}): wait and run again.");
+            problems.Add($"The tag {tag} already exists. Versions follow the clock ({(cfg.Scheme switch { "short" => "one per hour", "day" => "one per day", _ => "one per minute" })}): wait and run again.");
         bool gh = GhReady();
         if (!gh) problems.Add("The GitHub CLI (gh) is missing or not signed in. Fix: winget install GitHub.cli, then gh auth login");
         string notes = cfg.ChangelogLatest is { } latestPrefix
