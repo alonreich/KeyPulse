@@ -391,8 +391,8 @@ namespace KeyPulse
                     EndPoint = new RelativePoint(1, 0, RelativeUnit.Relative),
                     GradientStops =
                     {
-                        new GradientStop(Color.Parse("#1E293B"), 0.0),
-                        new GradientStop(Color.Parse("#0F2942"), 1.0)
+                        new GradientStop(ScreenBrightnessOverlayWindow.AppColor("AppMasterBarStartBrush", "#1E293B"), 0.0),
+                        new GradientStop(ScreenBrightnessOverlayWindow.AppColor("AppMasterBarEndBrush", "#0F2942"), 1.0)
                     }
                 },
                 BorderBrush = new LinearGradientBrush
@@ -685,6 +685,7 @@ namespace KeyPulse
                     onBrightnessChanged: (slot, val) => { ScreenBrightnessService.ReanchorAllScreens(); UpdateMasterBaselineFromScreens(); },
                     onAssignKey: OnAssignScreenKey);
                 _containers[i] = view;
+                ScreenCardReorder.Attach(view, () => _visibleCardsInOrder, SwapScreenCards);
             }
 
             UpdateVisibleScreenContainers(initialStates);
@@ -1704,9 +1705,16 @@ namespace KeyPulse
 
         private static void ApplyStepBadgeStyle(Border badge, TextBlock badgeText, ProfileRowView view)
         {
+            // White text needs a strong fill (AppAccentBrush is too light for it in dark mode, and
+            // AppBorderBrush too light in light mode); "not in cycle" is a quiet outlined chip.
             badge.Background = view.IncludeInCycle
-                ? ScreenBrightnessOverlayWindow.AppBrush("AppAccentBrush", "#0369A1")
-                : ScreenBrightnessOverlayWindow.AppBrush("AppBorderBrush", "#334155");
+                ? ScreenBrightnessOverlayWindow.AppBrush("AppAccentStrongBrush", "#2563EB")
+                : ScreenBrightnessOverlayWindow.AppBrush("AppPanelBrush", "#182235");
+            badge.BorderBrush = ScreenBrightnessOverlayWindow.AppBrush("AppBorderStrongBrush", "#475569");
+            badge.BorderThickness = new Thickness(view.IncludeInCycle ? 0 : 1);
+            badgeText.Foreground = view.IncludeInCycle
+                ? ScreenBrightnessOverlayWindow.AppBrush("AppOnAccentTextBrush", "#FFFFFF")
+                : ScreenBrightnessOverlayWindow.AppBrush("AppTextMutedBrush", "#94A3B8");
             badgeText.Text = view.BadgeText;
         }
 
@@ -1854,8 +1862,7 @@ namespace KeyPulse
             var stepBadgeText = new TextBlock
             {
                 FontSize = 10,
-                FontWeight = FontWeight.Bold,
-                Foreground = Brushes.White
+                FontWeight = FontWeight.Bold
             };
             var stepBadge = new Border
             {
@@ -1871,7 +1878,7 @@ namespace KeyPulse
 
             var activeBadge = new Border
             {
-                Background = ScreenBrightnessOverlayWindow.AppBrush("AppSuccessBrush", "#10B981"),
+                Background = ScreenBrightnessOverlayWindow.AppBrush("AppSuccessFillBrush", "#15803D"),
                 CornerRadius = new CornerRadius(6),
                 Padding = new Thickness(8, 4),
                 VerticalAlignment = VerticalAlignment.Center,
@@ -1881,7 +1888,7 @@ namespace KeyPulse
                     Text = "ACTIVE",
                     FontSize = 10,
                     FontWeight = FontWeight.Bold,
-                    Foreground = Brushes.White
+                    Foreground = ScreenBrightnessOverlayWindow.AppBrush("AppOnAccentTextBrush", "#FFFFFF")
                 }
             };
             row.ActiveBadge = activeBadge;
@@ -2264,17 +2271,32 @@ namespace KeyPulse
             return row;
         }
 
+        private List<ScreenContainerView> _visibleCardsInOrder = new();
+
+        private void SwapScreenCards(int slotA, int slotB)
+        {
+            if (!ScreenBrightnessService.SwapDisplayPositions(slotA, slotB)) return;
+            _lastRenderedScreenConfig = string.Empty;
+            UpdateVisibleScreenContainers(ScreenBrightnessService.GetImmediateCachedStates());
+        }
+
         private void UpdateVisibleScreenContainers(IReadOnlyList<ScreenLiveState> states)
         {
             if (_containersGrid == null) return;
 
-            var activeStates = states.Where(s => s.IsConnected).OrderBy(s => s.SlotIndex).ToList();
+            // Audit #52: cards follow the order the user arranged (drag a card's grip onto another).
+            var displayOrder = ScreenBrightnessService.GetDisplayOrder();
+            var activeStates = states.Where(s => s.IsConnected)
+                .OrderBy(s => { var i = displayOrder.IndexOf(s.SlotIndex); return i < 0 ? s.SlotIndex : i; })
+                .ToList();
             if (activeStates.Count == 0 && states.Count > 0)
             {
                 activeStates.Add(states[0]);
             }
 
             int activeCount = Math.Max(1, activeStates.Count);
+            _visibleCardsInOrder = activeStates.Select(s => _containers[s.SlotIndex]).ToList();
+            foreach (var v in _visibleCardsInOrder) v.DragHandle.IsVisible = activeCount > 1;
             string configKey = string.Join(",", activeStates.Select(s => $"{s.SlotIndex}:{s.IsConnected}:{s.IsLinkedToNext}"));
 
             if (configKey != _lastRenderedScreenConfig)
@@ -2359,11 +2381,11 @@ namespace KeyPulse
                 CornerRadius = new CornerRadius(7),
                 BorderThickness = new Thickness(isLinked ? 1.5 : 1),
                 Background = isLinked
-                    ? new SolidColorBrush(Color.Parse("#0369A1"))
+                    ? ScreenBrightnessOverlayWindow.AppBrush("AppAccentStrongBrush", "#2563EB")
                     : ScreenBrightnessOverlayWindow.AppBrush("AppPanelRaisedBrush", "#1E293B"),
                 BorderBrush = isLinked
-                    ? new SolidColorBrush(Color.Parse("#38BDF8"))
-                    : ScreenBrightnessOverlayWindow.AppBrush("AppBorderBrush", "#475569"),
+                    ? ScreenBrightnessOverlayWindow.AppBrush("AppAccentBrush", "#60A5FA")
+                    : ScreenBrightnessOverlayWindow.AppBrush("AppBorderStrongBrush", "#475569"),
                 Cursor = new Cursor(StandardCursorType.Hand),
                 VerticalAlignment = VerticalAlignment.Center,
                 HorizontalAlignment = HorizontalAlignment.Center
@@ -2383,16 +2405,16 @@ namespace KeyPulse
                 FontSize = 14,
                 FontWeight = FontWeight.ExtraBold,
                 HorizontalAlignment = HorizontalAlignment.Center,
-                Foreground = isLinked ? Brushes.White : ScreenBrightnessOverlayWindow.AppBrush("AppTextMutedBrush", "#94A3B8")
+                Foreground = isLinked ? ScreenBrightnessOverlayWindow.AppBrush("AppOnAccentTextBrush", "#FFFFFF") : ScreenBrightnessOverlayWindow.AppBrush("AppTextMutedBrush", "#94A3B8")
             };
 
             var syncLabel = new TextBlock
             {
                 Text = "SYNC",
-                FontSize = 8.5,
+                FontSize = 10,
                 FontWeight = FontWeight.Bold,
                 HorizontalAlignment = HorizontalAlignment.Center,
-                Foreground = isLinked ? Brushes.White : ScreenBrightnessOverlayWindow.AppBrush("AppTextMutedBrush", "#94A3B8")
+                Foreground = isLinked ? ScreenBrightnessOverlayWindow.AppBrush("AppOnAccentTextBrush", "#FFFFFF") : ScreenBrightnessOverlayWindow.AppBrush("AppTextMutedBrush", "#94A3B8")
             };
 
             stack.Children.Add(arrowText);

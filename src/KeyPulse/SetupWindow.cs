@@ -354,8 +354,10 @@ namespace KeyPulse
         {
             try
             {
-                if (Application.Current?.FindResource(resourceKey) is IBrush brush) return brush;
-                if (Application.Current?.FindResource("AppTextPrimaryBrush") is IBrush fallback) return fallback;
+                // Theme tokens live only in the theme dictionaries, so the lookup must name the variant.
+                var app = Application.Current;
+                if (app != null && app.TryGetResource(resourceKey, app.ActualThemeVariant, out var res) && res is IBrush brush) return brush;
+                if (app != null && app.TryGetResource("AppTextPrimaryBrush", app.ActualThemeVariant, out var fb) && fb is IBrush fallback) return fallback;
             }
             catch
             {

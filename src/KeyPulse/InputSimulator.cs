@@ -228,6 +228,25 @@ namespace KeyPulse
         private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
 
         /// <summary>
+        /// True when the window that would receive injected keys belongs to KeyPulse itself (or there is
+        /// no foreground window at all). Text sent then lands in KeyPulse, not in the user's app.
+        /// </summary>
+        public static bool IsForegroundOwnProcess()
+        {
+            try
+            {
+                var hWnd = GetForegroundWindow();
+                if (hWnd == IntPtr.Zero) return true;
+                GetWindowThreadProcessId(hWnd, out var processId);
+                return processId == CurrentProcessId;
+            }
+            catch
+            {
+                return true;
+            }
+        }
+
+        /// <summary>
         /// Gives the target window a moment to finish processing the hotkey key-ups before we start
         /// injecting. (The old code called SetForegroundWindow on the window that was already
         /// foreground, which did nothing but burn 120 ms.)

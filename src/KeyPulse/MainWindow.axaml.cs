@@ -1274,30 +1274,33 @@ namespace KeyPulse
 
             if (this.FindControl<TextBlock>("ServiceStatusText") is not TextBlock statusText) return;
 
+            // Audit #7: the footer is a short summary that fits beside the bottom buttons; the
+            // explanation lives in the tool tip instead of being cut off with "...".
+            var summary = new List<string> { $"{active} working" };
+            if (broken > 0) summary.Add($"{broken} not working");
+            if (waiting > 0) summary.Add($"{waiting} waiting");
+            summary.Add($"{disabled} off");
+            statusText.Text = string.Join(" · ", summary) + (Program.IsElevated ? " · admin" : string.Empty);
+
+            var details = new List<string>();
             if (broken > 0)
             {
-                statusText.Text = $"KeyPulse running. {active} working, {broken} not working, {disabled} off. The Status column says why each one is off.";
+                details.Add($"{broken} shortcut(s) are not working. Hover the ✕ or ! symbol in the Status column to see why.");
                 statusText.Foreground = AppBrush("AppDangerBrush");
             }
             else if (waiting > 0)
             {
-                statusText.Text = $"KeyPulse running. {active} working, {waiting} waiting for a folder or program to come back, {disabled} off.";
                 statusText.Foreground = AppBrush("AppWarningBrush");
             }
             else
             {
-                statusText.Text = Program.IsElevated
-                    ? $"KeyPulse running as administrator. {active} working, {disabled} off."
-                    : $"KeyPulse running. {active} working, {disabled} off. Run as administrator to trigger shortcuts inside elevated apps.";
                 statusText.Foreground = AppBrush("AppTextMutedBrush");
             }
-
-            if (this.FindControl<TextBlock>("ServiceStatusText") is TextBlock hintTarget)
-            {
-                ToolTip.SetTip(hintTarget, Program.IsElevated
-                    ? "KeyPulse is already elevated, so it can trigger shortcuts and type into Administrator windows."
-                    : "If you wish to trigger hotkeys and type text into Administrator elevated windows, run KeyPulse as Administrator.");
-            }
+            if (waiting > 0) details.Add($"{waiting} shortcut(s) are waiting for a folder, drive or program to come back.");
+            details.Add(Program.IsElevated
+                ? "KeyPulse is running as administrator, so shortcuts also work inside administrator windows."
+                : "KeyPulse is running in the background. Run it as administrator to use shortcuts inside administrator windows.");
+            ToolTip.SetTip(statusText, string.Join("\n", details));
         }
 
 
@@ -1559,13 +1562,13 @@ namespace KeyPulse
                 "AppInputBrush" => new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(isDark ? "#111827" : "#ffffff")),
                 "AppHoverBrush" => new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(isDark ? "#27364d" : "#e2e8f0")),
                 "AppSelectedBrush" => new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(isDark ? "#1d4ed833" : "#bfdbfe")),
-                "AppAccentBrush" => new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#60a5fa")),
+                "AppAccentBrush" => new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(isDark ? "#60a5fa" : "#2563eb")),
                 "AppAccentStrongBrush" => new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#2563eb")),
                 "AppAccentPressedBrush" => new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#1d4ed8")),
-                "AppSuccessBrush" => new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#22c55e")),
+                "AppSuccessBrush" => new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(isDark ? "#22c55e" : "#15803d")),
                 "AppSuccessSoftBrush" => new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#86efac")),
-                "AppWarningBrush" => new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#f59e0b")),
-                "AppDangerBrush" => new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#ef4444")),
+                "AppWarningBrush" => new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(isDark ? "#f59e0b" : "#b45309")),
+                "AppDangerBrush" => new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(isDark ? "#f87171" : "#b91c1c")),
                 _ => new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(isDark ? "#f8fafc" : "#0f172a"))
             };
         }
@@ -2301,12 +2304,43 @@ namespace KeyPulse
         public void Run_Click(object? sender, RoutedEventArgs e)
         {
             if ((sender as Button)?.DataContext is not HotkeyEntry entry) return;
+
+            // Audit #2: KeyPulse itself is the foreground window when its Run button is clicked, so
+            // text actions used to be typed into KeyPulse. Step aside first so Windows hands focus
+            // back to the app the user was in, and refuse to inject if focus is still ours.
+            var isTextAction = entry.Action == ActionType.TypeText || entry.Action == ActionType.InsertText;
+            if (isTextAction)
+            {
+                WindowState = Avalonia.Controls.WindowState.Minimized;
+            }
+
             Task.Run(async () =>
             {
                 try
                 {
-                    if (entry.Action == ActionType.TypeText || entry.Action == ActionType.InsertText)
+                    if (isTextAction)
                     {
+                        var waited = 0;
+                        while (InputSimulator.IsForegroundOwnProcess() && waited < 1000)
+                        {
+                            await Task.Delay(50);
+                            waited += 50;
+                        }
+
+                        if (InputSimulator.IsForegroundOwnProcess())
+                        {
+                            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                            {
+                                WindowState = Avalonia.Controls.WindowState.Normal;
+                                Activate();
+                                ShowActionMessage("Nowhere to send the text", entry.ActionTitle,
+                                    "No other app was ready to receive the text, so nothing was sent. Click into the app where the text should go, then press the shortcut or use the tray menu.",
+                                    isError: false);
+                            });
+                            return;
+                        }
+
+                        // Let the newly focused app settle before keys arrive.
                         await Task.Delay(150);
                     }
                     ExecuteAction(entry);
@@ -2985,8 +3019,42 @@ namespace KeyPulse
             grid.Children.Add(buttons);
 
             var accepted = false;
+            var discardConfirmed = false;
+            var originalText = editor.Text ?? string.Empty;
             cancel.Click += (s2, e2) => w.Close();
             apply.Click += (s2, e2) => { accepted = true; w.Close(); };
+            ToolTip.SetTip(apply, "Use this text (Ctrl+Enter)");
+            editor.KeyDown += (s2, ke) =>
+            {
+                if (ke.Key == Avalonia.Input.Key.Enter && ke.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Control))
+                {
+                    ke.Handled = true;
+                    accepted = true;
+                    w.Close();
+                }
+            };
+
+            // Audit #4: Esc, Cancel and the window's X used to throw away edited text without a word.
+            w.Closing += async (s2, ce) =>
+            {
+                if (accepted || discardConfirmed) return;
+                if (ce.CloseReason == WindowCloseReason.ApplicationShutdown
+                    || ce.CloseReason == WindowCloseReason.OSShutdown
+                    || ((App)Application.Current!).IsExiting) return;
+                if (string.Equals(editor.Text ?? string.Empty, originalText, StringComparison.Ordinal)) return;
+
+                ce.Cancel = true;
+                if (await ConfirmSettingsActionAsync(w, "Discard your changes?",
+                        "You changed this text but did not click \"Use this text\". Discard the changes?", "Discard"))
+                {
+                    discardConfirmed = true;
+                    w.Close();
+                }
+                else
+                {
+                    editor.Focus();
+                }
+            };
 
             w.Content = grid;
             w.Opened += (s2, e2) => editor.Focus();
@@ -3024,6 +3092,11 @@ namespace KeyPulse
         {
             if (_loadingEditorFields || _editingEntry == null) return false;
 
+            // Everything this commit writes is captured BEFORE the first await. Selecting another row
+            // while the target is validated in the background swaps _editingEntry and reloads the
+            // editor fields, so reading either after an await wrote this row's edit into the other row.
+            var entry = _editingEntry;
+
             var keyText = this.FindControl<TextBox>("KeyCombo")?.Text?.Trim() ?? string.Empty;
             if (!string.IsNullOrWhiteSpace(keyText))
             {
@@ -3044,7 +3117,7 @@ namespace KeyPulse
             foreach (var combo in _editorCombos)
             {
                 var norm = NormalizeComboKey(combo);
-                var duplicate = Hotkeys.FirstOrDefault(h => !ReferenceEquals(h, _editingEntry) &&
+                var duplicate = Hotkeys.FirstOrDefault(h => !ReferenceEquals(h, entry) &&
                     h.KeyCombinations.Any(c => string.Equals(NormalizeComboKey(c), norm, StringComparison.OrdinalIgnoreCase)));
                 if (duplicate != null)
                 {
@@ -3062,8 +3135,15 @@ namespace KeyPulse
                 return false;
             }
 
+            var combos = new List<string>(_editorCombos);
+            var newAction = (ActionType)actionCombo.SelectedIndex;
+            var rawTarget = this.FindControl<TextBox>("TargetText")?.Text ?? string.Empty;
+            var customName = this.FindControl<TextBox>("ActionNameText")?.Text?.Trim() ?? string.Empty;
+            var obfuscate = this.FindControl<CheckBox>("ObfuscateCheck")?.IsChecked ?? false;
+            var quickAction = this.FindControl<CheckBox>("QuickActionCheck")?.IsChecked ?? false;
+
             var hasAnyRiskyCombo = false;
-            foreach (var combo in _editorCombos)
+            foreach (var combo in combos)
             {
                 if (!await EnsureRiskyShortcutApprovedAsync(combo))
                 {
@@ -3076,49 +3156,52 @@ namespace KeyPulse
                 }
 
                 var normCombo = NormalizeComboKey(combo);
-                var alreadyOwnedByThisEntry = _editingEntry.RegisteredHotkeyIds.ContainsKey(normCombo)
-                    || (_editingEntry.RegisteredHotkeyId != 0
-                        && string.Equals(NormalizeComboKey(_editingEntry.RegisteredCombo), normCombo, StringComparison.OrdinalIgnoreCase));
+                var alreadyOwnedByThisEntry = entry.RegisteredHotkeyIds.ContainsKey(normCombo)
+                    || (entry.RegisteredHotkeyId != 0
+                        && string.Equals(NormalizeComboKey(entry.RegisteredCombo), normCombo, StringComparison.OrdinalIgnoreCase));
 
-                if (!ValidateHotkeyFormat(combo, !alreadyOwnedByThisEntry, out var formatError, _editingEntry.AllowRiskyShortcut || IsNewRiskyComboApproved(combo)))
+                if (!ValidateHotkeyFormat(combo, !alreadyOwnedByThisEntry, out var formatError, entry.AllowRiskyShortcut || IsNewRiskyComboApproved(combo)))
                 {
-                    SetFieldError("KeyCombo", formatError ?? $"Invalid shortcut '{combo}'");
+                    if (ReferenceEquals(_editingEntry, entry)) SetFieldError("KeyCombo", formatError ?? $"Invalid shortcut '{combo}'");
                     Program.PlaySound("error");
                     return false;
                 }
             }
-
-            _editingEntry.AllowRiskyShortcut = hasAnyRiskyCombo;
-
-            var newAction = (ActionType)actionCombo.SelectedIndex;
-            var rawTarget = this.FindControl<TextBox>("TargetText")?.Text ?? string.Empty;
 
             var normalizedTarget = string.Empty;
             string targetError = string.Empty, targetWarning = string.Empty;
             var targetValid = await System.Threading.Tasks.Task.Run(() =>
                 ValidateTarget(newAction, rawTarget, out normalizedTarget, out targetError, out targetWarning));
 
+            // Field messages belong to the editor only while it still shows this row.
+            var stillEditing = ReferenceEquals(_editingEntry, entry);
             if (!targetValid)
             {
-                SetFieldError("TargetText", targetError);
-                SetFieldWarning("TargetText", null);
+                if (stillEditing)
+                {
+                    SetFieldError("TargetText", targetError);
+                    SetFieldWarning("TargetText", null);
+                }
                 Program.PlaySound("error");
                 return false;
             }
 
-            SetFieldError("TargetText", null);
-            SetFieldWarning("TargetText", targetWarning);
+            if (stillEditing)
+            {
+                SetFieldError("TargetText", null);
+                SetFieldWarning("TargetText", targetWarning);
+            }
 
-            var customName = this.FindControl<TextBox>("ActionNameText")?.Text?.Trim() ?? string.Empty;
-            _editingEntry.DisplayName = customName;
-            _editingEntry.KeyCombinations = new List<string>(_editorCombos);
-            _editingEntry.Action = newAction;
-            _editingEntry.Target = normalizedTarget;
-            _editingEntry.TargetUnreadable = false;
-            _editingEntry.UnreadableTargetCipher = string.Empty;
-            _editingEntry.TargetProtectionFailed = false;
-            _editingEntry.IsTargetObfuscated = this.FindControl<CheckBox>("ObfuscateCheck")?.IsChecked ?? false;
-            _editingEntry.AddToQuickActionMenu = this.FindControl<CheckBox>("QuickActionCheck")?.IsChecked ?? false;
+            entry.AllowRiskyShortcut = hasAnyRiskyCombo;
+            entry.DisplayName = customName;
+            entry.KeyCombinations = combos;
+            entry.Action = newAction;
+            entry.Target = normalizedTarget;
+            entry.TargetUnreadable = false;
+            entry.UnreadableTargetCipher = string.Empty;
+            entry.TargetProtectionFailed = false;
+            entry.IsTargetObfuscated = obfuscate;
+            entry.AddToQuickActionMenu = quickAction;
 
             ApplyHotkeys();
             RefreshVisibleHotkeys();
@@ -3431,21 +3514,43 @@ namespace KeyPulse
             }
         }
 
-        public void HotkeyList_SelectionChanged(object? sender, SelectionChangedEventArgs e)
-        {
-            if (_loadingEditorFields) return;
+        private bool _switchingEditedRow;
 
-            if (_editingEntry != null)
+        public async void HotkeyList_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+        {
+            if (_loadingEditorFields || _switchingEditedRow) return;
+
+            // ISSUE (audit #1): the pending edit is committed and AWAITED before the next row is
+            // loaded. Fire-and-forget used to let the next row's fields load while this commit was
+            // still validating, so the edit landed in the wrong shortcut.
+            if (_editingEntry is HotkeyEntry editing && HasUncommittedEditorChanges(editing))
             {
-                var currentTarget = this.FindControl<TextBox>("TargetText")?.Text;
-                var currentName = this.FindControl<TextBox>("ActionNameText")?.Text?.Trim() ?? string.Empty;
-                var actionCombo = this.FindControl<ComboBox>("ActionCombo");
-                var currentAction = actionCombo != null && actionCombo.SelectedIndex >= 0 ? (ActionType)actionCombo.SelectedIndex : _editingEntry.Action;
-                if (!string.Equals(_editingEntry.Target, currentTarget, StringComparison.Ordinal)
-                    || !string.Equals(_editingEntry.DisplayName, currentName, StringComparison.Ordinal)
-                    || _editingEntry.Action != currentAction)
+                _switchingEditedRow = true;
+                bool committed;
+                try
                 {
-                    _ = CommitSelectedEditorChangeAsync();
+                    committed = await CommitSelectedEditorChangeAsync();
+                }
+                catch (Exception ex)
+                {
+                    Program.LogDebug("Committing the edited shortcut before switching rows failed: " + ex.Message);
+                    committed = false;
+                }
+                finally
+                {
+                    _switchingEditedRow = false;
+                }
+
+                if (!committed)
+                {
+                    // Stay on the row with the problem so its error is visible and nothing is lost.
+                    if (sender is ListBox stay && !ReferenceEquals(stay.SelectedItem, editing))
+                    {
+                        _loadingEditorFields = true;
+                        try { stay.SelectedItem = editing; }
+                        finally { _loadingEditorFields = false; }
+                    }
+                    return;
                 }
             }
 
@@ -3460,6 +3565,17 @@ namespace KeyPulse
                     ResetEditor();
                 }
             }
+        }
+
+        private bool HasUncommittedEditorChanges(HotkeyEntry editing)
+        {
+            var currentTarget = this.FindControl<TextBox>("TargetText")?.Text;
+            var currentName = this.FindControl<TextBox>("ActionNameText")?.Text?.Trim() ?? string.Empty;
+            var actionCombo = this.FindControl<ComboBox>("ActionCombo");
+            var currentAction = actionCombo != null && actionCombo.SelectedIndex >= 0 ? (ActionType)actionCombo.SelectedIndex : editing.Action;
+            return !string.Equals(editing.Target, currentTarget, StringComparison.Ordinal)
+                || !string.Equals(editing.DisplayName, currentName, StringComparison.Ordinal)
+                || editing.Action != currentAction;
         }
 
         private void SelectHotkeyEntry(HotkeyEntry entry)
@@ -3719,7 +3835,16 @@ namespace KeyPulse
         {
             if (sender is not Button btn || btn.DataContext is not HotkeyEntry entry) return;
 
-            entry.IsEnabled = !entry.IsEnabled;
+            // The row control is a ToggleButton two-way bound to IsEnabled: by the time Click is
+            // raised the binding has already flipped the value, so only apply it here.
+            if (btn is not Avalonia.Controls.Primitives.ToggleButton toggle)
+            {
+                entry.IsEnabled = !entry.IsEnabled;
+            }
+            else if (toggle.IsChecked != entry.IsEnabled)
+            {
+                entry.IsEnabled = toggle.IsChecked == true;
+            }
             ApplyHotkeys();
             RefreshVisibleHotkeys();
             SaveConfig();

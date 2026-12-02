@@ -32,6 +32,8 @@ namespace KeyPulse
         public Slider ContrastSlider { get; init; } = null!;
         public CheckBox LockRatioCheckBox { get; init; } = null!;
         public Border SlotBadge { get; init; } = null!;
+        /// <summary>Grip used to drag this card onto another one to swap their positions (audit #52).</summary>
+        public Button DragHandle { get; init; } = null!;
         public TextBlock StatusBadgeText { get; init; } = null!;
         public bool SupportsContrast { get; set; } = true;
         public bool ShowLockRatioToggle { get; init; } = true;
@@ -58,6 +60,7 @@ namespace KeyPulse
         private bool _breakthroughDown;
         private int _lastPushedMasterValue = -1;
         private string _lastRenderedScreenConfig = string.Empty;
+        private List<ScreenContainerView> _visibleCardsInOrder = new();
         private Grid _containersGrid = null!;
         private Button? _gearBtn;
         private CancellationTokenSource? _liveReadCts;
@@ -325,8 +328,8 @@ namespace KeyPulse
                     EndPoint = new RelativePoint(1, 0, RelativeUnit.Relative),
                     GradientStops =
                     {
-                        new GradientStop(Color.Parse("#1E293B"), 0.0),
-                        new GradientStop(Color.Parse("#0F2942"), 1.0)
+                        new GradientStop(AppColor("AppMasterBarStartBrush", "#1E293B"), 0.0),
+                        new GradientStop(AppColor("AppMasterBarEndBrush", "#0F2942"), 1.0)
                     }
                 },
                 BorderBrush = new LinearGradientBrush
@@ -615,6 +618,7 @@ namespace KeyPulse
                     onBrightnessChanged: (slot, val) => { ScreenBrightnessService.ReanchorAllScreens(); UpdateMasterBaselineFromScreens(); },
                     showLockRatioToggle: false);
                 _containers[i] = containerView;
+                ScreenCardReorder.Attach(containerView, () => _visibleCardsInOrder, SwapScreenCards);
             }
 
             UpdateVisibleScreenContainers(initialStates);
@@ -633,17 +637,30 @@ namespace KeyPulse
             Content = outerBorder;
         }
 
+        private void SwapScreenCards(int slotA, int slotB)
+        {
+            if (!ScreenBrightnessService.SwapDisplayPositions(slotA, slotB)) return;
+            _lastRenderedScreenConfig = string.Empty;
+            UpdateVisibleScreenContainers(ScreenBrightnessService.GetImmediateCachedStates());
+        }
+
         private void UpdateVisibleScreenContainers(IReadOnlyList<ScreenLiveState> states)
         {
             if (_containersGrid == null) return;
 
-            var activeStates = states.Where(s => s.IsConnected).OrderBy(s => s.SlotIndex).ToList();
+            // Audit #52: cards follow the order the user arranged (drag a card's grip onto another).
+            var displayOrder = ScreenBrightnessService.GetDisplayOrder();
+            var activeStates = states.Where(s => s.IsConnected)
+                .OrderBy(s => { var i = displayOrder.IndexOf(s.SlotIndex); return i < 0 ? s.SlotIndex : i; })
+                .ToList();
             if (activeStates.Count == 0 && states.Count > 0)
             {
                 activeStates.Add(states[0]);
             }
 
             int activeCount = Math.Max(1, activeStates.Count);
+            _visibleCardsInOrder = activeStates.Select(s => _containers[s.SlotIndex]).ToList();
+            foreach (var v in _visibleCardsInOrder) v.DragHandle.IsVisible = activeCount > 1;
             string configKey = string.Join(",", activeStates.Select(s => $"{s.SlotIndex}:{s.IsConnected}:{s.IsLinkedToNext}"));
 
             if (configKey != _lastRenderedScreenConfig)
@@ -744,11 +761,11 @@ namespace KeyPulse
                 CornerRadius = new CornerRadius(7),
                 BorderThickness = new Thickness(isLinked ? 1.5 : 1),
                 Background = isLinked
-                    ? new SolidColorBrush(Color.Parse("#0369A1"))
+                    ? AppBrush("AppAccentStrongBrush", "#2563EB")
                     : AppBrush("AppPanelRaisedBrush", "#1E293B"),
                 BorderBrush = isLinked
-                    ? new SolidColorBrush(Color.Parse("#38BDF8"))
-                    : AppBrush("AppBorderBrush", "#475569"),
+                    ? AppBrush("AppAccentBrush", "#60A5FA")
+                    : AppBrush("AppBorderStrongBrush", "#475569"),
                 Cursor = new Cursor(StandardCursorType.Hand),
                 VerticalAlignment = VerticalAlignment.Center,
                 HorizontalAlignment = HorizontalAlignment.Center
@@ -768,16 +785,16 @@ namespace KeyPulse
                 FontSize = 14,
                 FontWeight = FontWeight.ExtraBold,
                 HorizontalAlignment = HorizontalAlignment.Center,
-                Foreground = isLinked ? Brushes.White : AppBrush("AppTextMutedBrush", "#94A3B8")
+                Foreground = isLinked ? AppBrush("AppOnAccentTextBrush", "#FFFFFF") : AppBrush("AppTextMutedBrush", "#94A3B8")
             };
 
             var syncLabel = new TextBlock
             {
                 Text = "SYNC",
-                FontSize = 8.5,
+                FontSize = 10,
                 FontWeight = FontWeight.Bold,
                 HorizontalAlignment = HorizontalAlignment.Center,
-                Foreground = isLinked ? Brushes.White : AppBrush("AppTextMutedBrush", "#94A3B8")
+                Foreground = isLinked ? AppBrush("AppOnAccentTextBrush", "#FFFFFF") : AppBrush("AppTextMutedBrush", "#94A3B8")
             };
 
             stack.Children.Add(arrowText);
@@ -1174,6 +1191,12 @@ namespace KeyPulse
         [DllImport("user32.dll")]
         private static extern bool GetCursorPos(out POINT lpPoint);
 
+        /// <summary>Colour of a theme brush token (for gradients), so painted surfaces follow Light / Dark.</summary>
+        internal static Color AppColor(string key, string fallbackHex)
+        {
+            return AppBrush(key, fallbackHex) is ISolidColorBrush solid ? solid.Color : Color.Parse(fallbackHex);
+        }
+
         internal static IBrush AppBrush(string key, string fallbackHex)
         {
             try
@@ -1186,6 +1209,159 @@ namespace KeyPulse
             }
             catch { }
             return new SolidColorBrush(Color.Parse(fallbackHex));
+        }
+    }
+
+    /// <summary>
+    /// Audit #52: lets the user put the screen cards in the same left-to-right order as the real monitors.
+    /// Drag a card's grip onto another card to swap the two; the grip also offers Move left / Move right
+    /// (click, Enter / Space, or the Left / Right arrow keys) as the non-drag alternative.
+    /// </summary>
+    internal static class ScreenCardReorder
+    {
+        private const double DragThreshold = 6;
+
+        public static void Attach(ScreenContainerView view, Func<IReadOnlyList<ScreenContainerView>> visibleInOrder, Action<int, int> swap)
+        {
+            var handle = view.DragHandle;
+            if (handle == null) return;
+
+            Point? start = null;
+            bool dragging = false;
+            bool suppressClick = false;
+            ScreenContainerView? target = null;
+            IBrush? targetOriginalBrush = null;
+            Thickness targetOriginalThickness = default;
+
+            void RestoreTarget()
+            {
+                if (target != null)
+                {
+                    target.RootCard.BorderBrush = targetOriginalBrush;
+                    target.RootCard.BorderThickness = targetOriginalThickness;
+                }
+                target = null;
+            }
+
+            void HighlightTarget(ScreenContainerView t)
+            {
+                target = t;
+                targetOriginalBrush = t.RootCard.BorderBrush;
+                targetOriginalThickness = t.RootCard.BorderThickness;
+                t.RootCard.BorderBrush = ScreenBrightnessOverlayWindow.AppBrush("AppAccentBrush", "#60A5FA");
+                t.RootCard.BorderThickness = new Thickness(2);
+            }
+
+            void EndDrag()
+            {
+                if (dragging) suppressClick = true;
+                start = null;
+                dragging = false;
+                view.RootCard.Opacity = 1.0;
+                RestoreTarget();
+            }
+
+            void MoveBy(int delta)
+            {
+                var cards = visibleInOrder();
+                int idx = -1;
+                for (int i = 0; i < cards.Count; i++)
+                {
+                    if (ReferenceEquals(cards[i], view)) { idx = i; break; }
+                }
+                int next = idx + delta;
+                if (idx < 0 || next < 0 || next >= cards.Count) return;
+                Program.PlaySound("click");
+                swap(view.SlotIndex, cards[next].SlotIndex);
+                Dispatcher.UIThread.Post(() => handle.Focus(), DispatcherPriority.Background);
+            }
+
+            handle.AddHandler(InputElement.PointerPressedEvent, (_, e) =>
+            {
+                if (!e.GetCurrentPoint(handle).Properties.IsLeftButtonPressed) return;
+                if (visibleInOrder().Count < 2) return;
+                start = e.GetPosition(null);
+                dragging = false;
+                suppressClick = false;
+            }, RoutingStrategies.Tunnel | RoutingStrategies.Bubble, handledEventsToo: true);
+
+            handle.AddHandler(InputElement.PointerMovedEvent, (_, e) =>
+            {
+                if (start == null) return;
+                var p = e.GetPosition(null);
+                if (!dragging)
+                {
+                    if (Math.Abs(p.X - start.Value.X) + Math.Abs(p.Y - start.Value.Y) < DragThreshold) return;
+                    dragging = true;
+                    view.RootCard.Opacity = 0.55;
+                }
+
+                ScreenContainerView? hit = null;
+                foreach (var c in visibleInOrder())
+                {
+                    if (ReferenceEquals(c, view) || !c.RootCard.IsVisible) continue;
+                    var local = e.GetPosition(c.RootCard);
+                    if (local.X >= 0 && local.Y >= 0 && local.X <= c.RootCard.Bounds.Width && local.Y <= c.RootCard.Bounds.Height)
+                    {
+                        hit = c;
+                        break;
+                    }
+                }
+
+                if (!ReferenceEquals(hit, target))
+                {
+                    RestoreTarget();
+                    if (hit != null) HighlightTarget(hit);
+                }
+            }, RoutingStrategies.Tunnel | RoutingStrategies.Bubble, handledEventsToo: true);
+
+            handle.AddHandler(InputElement.PointerReleasedEvent, (_, e) =>
+            {
+                if (start == null) return;
+                var dropOn = dragging ? target : null;
+                EndDrag();
+                if (dropOn != null)
+                {
+                    Program.PlaySound("click");
+                    swap(view.SlotIndex, dropOn.SlotIndex);
+                }
+            }, RoutingStrategies.Tunnel | RoutingStrategies.Bubble, handledEventsToo: true);
+
+            handle.AddHandler(InputElement.PointerCaptureLostEvent, (_, _) =>
+            {
+                if (start != null) EndDrag();
+            }, RoutingStrategies.Bubble, handledEventsToo: true);
+
+            handle.KeyDown += (_, e) =>
+            {
+                if (e.Key == Key.Left) { e.Handled = true; MoveBy(-1); }
+                else if (e.Key == Key.Right) { e.Handled = true; MoveBy(1); }
+            };
+
+            handle.Click += (_, _) =>
+            {
+                if (suppressClick)
+                {
+                    suppressClick = false;
+                    return;
+                }
+
+                var cards = visibleInOrder();
+                int idx = -1;
+                for (int i = 0; i < cards.Count; i++)
+                {
+                    if (ReferenceEquals(cards[i], view)) { idx = i; break; }
+                }
+
+                var left = new MenuItem { Header = "Move left", IsEnabled = idx > 0 };
+                left.Click += (_, _) => MoveBy(-1);
+                var right = new MenuItem { Header = "Move right", IsEnabled = idx >= 0 && idx < cards.Count - 1 };
+                right.Click += (_, _) => MoveBy(1);
+                var flyout = new MenuFlyout();
+                flyout.Items.Add(left);
+                flyout.Items.Add(right);
+                flyout.ShowAt(handle);
+            };
         }
     }
 
@@ -1214,9 +1390,26 @@ namespace KeyPulse
 
             var headerGrid = new Grid
             {
-                ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"),
+                ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto"),
                 ColumnSpacing = 6
             };
+
+            var dragHandle = new Button
+            {
+                Content = "⠿",
+                Classes = { "Secondary" },
+                Padding = new Thickness(5, 1),
+                MinHeight = 24,
+                MinWidth = 24,
+                FontSize = 13,
+                FontWeight = FontWeight.Bold,
+                VerticalAlignment = VerticalAlignment.Center,
+                Cursor = new Cursor(StandardCursorType.SizeAll)
+            };
+            ToolTip.SetTip(dragHandle, "Drag onto another screen to swap their places, so the order matches your desk. Or click for Move left / Move right (Left / Right arrow keys work too).");
+            Avalonia.Automation.AutomationProperties.SetName(dragHandle, "Move this screen");
+            Grid.SetColumn(dragHandle, 0);
+            headerGrid.Children.Add(dragHandle);
 
             bool hasCustomNick = !string.IsNullOrWhiteSpace(initialState.Nickname) &&
                                  !string.Equals(initialState.Nickname, slotLabel, StringComparison.OrdinalIgnoreCase);
@@ -1224,8 +1417,10 @@ namespace KeyPulse
             var slotBadge = new Border
             {
                 Background = initialState.IsConnected
-                    ? ScreenBrightnessOverlayWindow.AppBrush("AppAccentBrush", "#0284C7")
-                    : ScreenBrightnessOverlayWindow.AppBrush("AppBorderBrush", "#475569"),
+                    ? ScreenBrightnessOverlayWindow.AppBrush("AppAccentStrongBrush", "#2563EB")
+                    : ScreenBrightnessOverlayWindow.AppBrush("AppPanelBrush", "#182235"),
+                BorderBrush = ScreenBrightnessOverlayWindow.AppBrush("AppBorderStrongBrush", "#475569"),
+                BorderThickness = new Thickness(initialState.IsConnected ? 0 : 1),
                 CornerRadius = new CornerRadius(5),
                 Padding = new Thickness(6, 2),
                 VerticalAlignment = VerticalAlignment.Center,
@@ -1235,10 +1430,12 @@ namespace KeyPulse
                     Text = slotLabel,
                     FontSize = 10,
                     FontWeight = FontWeight.Bold,
-                    Foreground = Brushes.White
+                    Foreground = initialState.IsConnected
+                        ? ScreenBrightnessOverlayWindow.AppBrush("AppOnAccentTextBrush", "#FFFFFF")
+                        : ScreenBrightnessOverlayWindow.AppBrush("AppTextMutedBrush", "#94A3B8")
                 }
             };
-            Grid.SetColumn(slotBadge, 0);
+            Grid.SetColumn(slotBadge, 1);
             headerGrid.Children.Add(slotBadge);
 
             string displayNick = hasCustomNick ? initialState.Nickname : slotLabel;
@@ -1445,10 +1642,10 @@ namespace KeyPulse
                 }
             };
 
-            Grid.SetColumn(titleText, 1);
-            Grid.SetColumn(inlineRenameBox, 1);
-            Grid.SetColumn(editIconBtn, 2);
-            Grid.SetColumn(renameActionsPanel, 2);
+            Grid.SetColumn(titleText, 2);
+            Grid.SetColumn(inlineRenameBox, 2);
+            Grid.SetColumn(editIconBtn, 3);
+            Grid.SetColumn(renameActionsPanel, 3);
             headerGrid.Children.Add(titleText);
             headerGrid.Children.Add(inlineRenameBox);
             headerGrid.Children.Add(editIconBtn);
@@ -1632,6 +1829,7 @@ namespace KeyPulse
                 BrightnessSlider = brightnessSlider,
                 ContrastSlider = contrastSlider,
                 SlotBadge = slotBadge,
+                DragHandle = dragHandle,
                 LockRatioCheckBox = lockRatioCheck,
                 StatusBadgeText = statusText,
                 SupportsContrast = !initialState.IsConnected || initialState.SupportsContrast,

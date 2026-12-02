@@ -423,16 +423,19 @@
                                             <ColumnDefinition Width="{DynamicResource ShortcutActionsColumnWidth}" />
                                         </Grid.ColumnDefinitions>
                                         <Border Grid.Column="0" Classes="ShortcutGridCell">
-                                            <!-- A coloured dot (green ready / amber partial or waiting / red conflict);
-                                                 the full reason is in the tool tip. Reading a status never changes
-                                                 anything (ISSUE_6): enabling is the On/Off control in the Actions column. -->
-                                            <Ellipse Width="12"
-                                                     Height="12"
-                                                     HorizontalAlignment="Center"
-                                                     VerticalAlignment="Center"
-                                                     Fill="{Binding RegistrationBrush}"
-                                                     AutomationProperties.Name="{Binding StatusLabel}"
-                                                     ToolTip.Tip="{Binding StatusTooltip}" />
+                                            <!-- Audit #5: a symbol whose SHAPE carries the meaning (check / ! / cross /
+                                                 dash / play) in the status colour, so it reads without colour vision.
+                                                 The full reason is in the tool tip and the accessible name. Reading a
+                                                 status never changes anything (ISSUE_6). -->
+                                            <TextBlock Text="{Binding StatusGlyph}"
+                                                       Foreground="{Binding RegistrationBrush}"
+                                                       FontSize="15"
+                                                       FontWeight="Bold"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center"
+                                                       Background="Transparent"
+                                                       AutomationProperties.Name="{Binding StatusLabel}"
+                                                       ToolTip.Tip="{Binding StatusTooltip}" />
                                         </Border>
                                         <Grid Grid.Column="1">
                                             <Border Classes="ShortcutGridSeparatorCell" />
@@ -522,8 +525,12 @@
                                                         Spacing="6">
                                                 <!-- ISSUE_6: enabling and disabling is this clearly
                                                      labelled control, nothing else on the row. -->
-                                                <Button Content="{Binding ToggleLabel}"
-                                                        Classes="Secondary"
+                                                <!-- Audit #5: a real toggle, so screen readers announce
+                                                     on/off state instead of an ambiguous "On, button". -->
+                                                <ToggleButton Content="{Binding ToggleLabel}"
+                                                        Classes="RowToggle"
+                                                        IsChecked="{Binding IsEnabled, Mode=TwoWay}"
+                                                        AutomationProperties.Name="Shortcut enabled"
                                                         Click="Enabled_Click"
                                                         Width="48"
                                                         MinWidth="48"
@@ -547,7 +554,7 @@
                                                         VerticalAlignment="Center"
                                                         FontSize="11"
                                                         TabIndex="1"
-                                                        ToolTip.Tip="Execute this action immediately" />
+                                                        ToolTip.Tip="Run now. Text actions go to the app you were using before KeyPulse." />
                                             </StackPanel>
                                         </Border>
                                     </Grid>
@@ -688,8 +695,8 @@
               Margin="0,12,0,0">
             <TextBlock Grid.Column="0"
                        Name="ServiceStatusText"
-                       Text="KeyPulse background service running. Run as administrator to trigger shortcuts inside elevated apps."
-                       ToolTip.Tip="If you wish to trigger hotkeys and type text into Administrator elevated windows, run KeyPulse as Administrator."
+                       Text="KeyPulse running"
+                       ToolTip.Tip="KeyPulse is running in the background."
                        Foreground="{DynamicResource AppTextMutedBrush}"
                        VerticalAlignment="Center"
                        FontSize="11"

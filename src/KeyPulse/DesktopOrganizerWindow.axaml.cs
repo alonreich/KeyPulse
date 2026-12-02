@@ -556,7 +556,7 @@ namespace KeyPulse
             {
                 var activeBadge = new Border
                 {
-                    Background = AppBrush("AppSuccessBrush"),
+                    Background = AppBrush("AppSuccessFillBrush"),
                     CornerRadius = new CornerRadius(10),
                     Padding = new Thickness(8, 2),
                     VerticalAlignment = VerticalAlignment.Center,
@@ -566,7 +566,7 @@ namespace KeyPulse
                         Text = "ACTIVE",
                         FontSize = 10,
                         FontWeight = FontWeight.Bold,
-                        Foreground = Brushes.White
+                        Foreground = AppBrush("AppOnAccentTextBrush")
                     }
                 };
                 titleRow.Children.Add(activeBadge);

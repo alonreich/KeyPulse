@@ -240,6 +240,10 @@ namespace KeyPulse
                 if (inc.VirtualContrast == b.VirtualContrast) inc.VirtualContrast = l.VirtualContrast;
                 if (string.Equals(inc.HardwareId, b.HardwareId, StringComparison.Ordinal)) inc.HardwareId = l.HardwareId;
                 if (string.Equals(inc.ModelName, b.ModelName, StringComparison.Ordinal)) inc.ModelName = l.ModelName;
+                // Card order and the ⇄ links are changed by SwapDisplayPositions on the live config; a stale
+                // snapshot saved afterwards must not put the old order back.
+                if (inc.DisplayPosition == b.DisplayPosition) inc.DisplayPosition = l.DisplayPosition;
+                if (inc.IsLinkedToNext == b.IsLinkedToNext) inc.IsLinkedToNext = l.IsLinkedToNext;
             }
         }
 
@@ -254,7 +258,8 @@ namespace KeyPulse
             LastContrast = s.LastContrast,
             VirtualBrightness = s.VirtualBrightness,
             VirtualContrast = s.VirtualContrast,
-            IsLinkedToNext = s.IsLinkedToNext
+            IsLinkedToNext = s.IsLinkedToNext,
+            DisplayPosition = s.DisplayPosition
         };
 
         private static ScreenHardwareSetting[] CloneScreens(List<ScreenHardwareSetting>? screens)
@@ -605,7 +610,9 @@ namespace KeyPulse
                 }
             }
 
-            cfg.Screens = screens.OrderBy(s => s.SlotIndex).Take(MaxScreens).ToList();
+            var orderedScreens = screens.OrderBy(s => s.SlotIndex).Take(MaxScreens).ToList();
+            EnsureValidDisplayPositions(orderedScreens);
+            cfg.Screens = orderedScreens;
 
             foreach (var p in profiles)
             {
@@ -1165,13 +1172,17 @@ namespace KeyPulse
         public static void OnDisplayChangedOrWoken()
         {
             if (!IsFeatureActive) return;
-                    InvalidateMonitorCache();
+            InvalidateMonitorCache();
             ResetThrottles();
+            BeginWakeRecoveryWindow();
             _ = Task.Run(() =>
             {
                 try
                 {
                     Thread.Sleep(400);
+                    // Audit #51: the physical monitor sessions from before sleep were kept, so the wake
+                    // probe below found a cached session and never touched the bus. Drop them first.
+                    InvalidateAllSessions(2000);
                     var cfg = LoadConfig();
                     var bound = BindMonitorsToSlots(cfg);
                     foreach (var kvp in bound)
@@ -1183,6 +1194,183 @@ namespace KeyPulse
                 catch { }
             });
         }
+
+        #region Post-Wake DDC/CI Readiness (audit #51)
+
+        // After sleep, or after a monitor turns back on, its scaler needs a few seconds before it answers
+        // DDC/CI. Every brightness change in that gap failed its read-before-write, so NOTHING was sent and
+        // the change was simply lost; the user had to press the key again and again until one landed.
+        // Inside a short window after the wake event, a change that failed WITHOUT sending any command is
+        // parked. Once that monitor answers a plain brightness READ, the newest value is delivered once
+        // through the normal write path (read-before-write, skip-unchanged, one set + one VCP fallback).
+        // A command the monitor actually received and refused is never retried, so the
+        // "failed writes are not auto-retried" rule still holds.
+
+        internal const int WakeRecoveryWindowMs = 20000;
+        internal const int WakeProbeIntervalMs = 1000;
+        private static long _wakeRecoveryUntilTicks;
+        private static int _wakeProbeLoopRunning;
+        private static readonly ConcurrentDictionary<int, byte> SlotsAwaitingBusReady = new();
+
+        /// <summary>Test seam: replaces the readiness read (slot, hMonitor) -> monitor answered.</summary>
+        internal static Func<int, IntPtr, bool>? BusReadyProbeOverrideForTesting { get; set; }
+
+        /// <summary>Test seam: shortens the probe interval.</summary>
+        internal static int? WakeProbeIntervalMsForTesting { get; set; }
+
+        internal static bool IsInWakeRecovery => DateTime.UtcNow.Ticks < Interlocked.Read(ref _wakeRecoveryUntilTicks);
+
+        internal static bool IsSlotAwaitingBusReadyForTesting(int slotIndex) => SlotsAwaitingBusReady.ContainsKey(slotIndex);
+
+        internal static void BeginWakeRecoveryWindow(int windowMs = WakeRecoveryWindowMs)
+        {
+            Interlocked.Exchange(ref _wakeRecoveryUntilTicks, DateTime.UtcNow.AddMilliseconds(windowMs).Ticks);
+        }
+
+        internal static void EndWakeRecoveryWindowForTesting()
+        {
+            Interlocked.Exchange(ref _wakeRecoveryUntilTicks, 0);
+            SlotsAwaitingBusReady.Clear();
+        }
+
+        /// <summary>Records what a write attempt actually put on the bus.</summary>
+        internal sealed class DdcWriteAttempt
+        {
+            /// <summary>True once any set command (high-level or raw VCP) was sent to the monitor.</summary>
+            public bool CommandSent;
+        }
+
+        internal static void ParkUntilBusReady(int slotIndex, string reason)
+        {
+            if (!IsInWakeRecovery) return;
+            SlotsAwaitingBusReady[slotIndex] = 1;
+            Program.LogDebug($"[ScreenBrightness] slot={slotIndex} not answering yet after wake ({reason}); the newest level will be sent once it does.");
+            EnsureWakeReadinessLoop();
+        }
+
+        private static void EnsureWakeReadinessLoop()
+        {
+            if (Interlocked.CompareExchange(ref _wakeProbeLoopRunning, 1, 0) != 0) return;
+            _ = Task.Run(WakeReadinessLoopAsync);
+        }
+
+        private static async Task WakeReadinessLoopAsync()
+        {
+            try
+            {
+                while (IsInWakeRecovery && !SlotsAwaitingBusReady.IsEmpty)
+                {
+                    await Task.Delay(WakeProbeIntervalMsForTesting ?? WakeProbeIntervalMs).ConfigureAwait(false);
+
+                    var cfg = LoadConfig();
+                    var bound = BindMonitorsToSlotsForWake(cfg);
+                    bool first = true;
+                    foreach (var slot in SlotsAwaitingBusReady.Keys.OrderBy(k => k).ToList())
+                    {
+                        if (!bound.TryGetValue(slot, out var hMonitor)) continue; // not enumerated yet; keep waiting
+
+                        // Sequential, one display at a time, with the inter-display settle (guard rails 1 + 2).
+                        if (!first) await Task.Delay(30).ConfigureAwait(false);
+                        first = false;
+
+                        if (!await ProbeBusReadyAsync(slot, hMonitor).ConfigureAwait(false)) continue;
+
+                        SlotsAwaitingBusReady.TryRemove(slot, out _);
+                        var throttle = Throttles.GetOrAdd(slot, _ => new ScreenWriteThrottle());
+                        bool deliver;
+                        lock (throttle.Sync)
+                        {
+                            deliver = !throttle.FlushScheduled
+                                && throttle.PendingBrightness >= 0
+                                && (throttle.PendingBrightness != throttle.LastWrittenBrightness
+                                    || throttle.PendingContrast != throttle.LastWrittenContrast);
+                            if (deliver)
+                            {
+                                throttle.FlushScheduled = true;
+                                throttle.FirstPendingUtc = DateTime.UtcNow;
+                            }
+                        }
+
+                        Program.LogDebug($"[ScreenBrightness] slot={slot} answers DDC/CI again after wake; deliver pending level={deliver}.");
+                        if (deliver)
+                        {
+                            await ExecutePendingWriteForSlotAsync(slot, throttle).ConfigureAwait(false);
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Program.LogDebug("[ScreenBrightness] Wake readiness loop failed: " + ex.Message);
+            }
+            finally
+            {
+                if (!IsInWakeRecovery) SlotsAwaitingBusReady.Clear();
+                Interlocked.Exchange(ref _wakeProbeLoopRunning, 0);
+                if (IsInWakeRecovery && !SlotsAwaitingBusReady.IsEmpty) EnsureWakeReadinessLoop();
+            }
+        }
+
+        private static Dictionary<int, IntPtr> BindMonitorsToSlotsForWake(ScreenBrightnessConfig cfg)
+        {
+            if (BusReadyProbeOverrideForTesting != null)
+            {
+                return SlotsAwaitingBusReady.Keys.ToDictionary(k => k, k => new IntPtr(k + 1));
+            }
+            return BindMonitorsToSlots(cfg).ToDictionary(k => k.Key, k => k.Value.HMonitor);
+        }
+
+        /// <summary>One brightness READ under BusLock with the standard spacing. Never writes.</summary>
+        private static async Task<bool> ProbeBusReadyAsync(int slotIndex, IntPtr hMonitor)
+        {
+            var probe = BusReadyProbeOverrideForTesting;
+            if (probe != null) return probe(slotIndex, hMonitor);
+            if (ConfigStore.IsTestExecutionEnvironment()) return true;
+            if (hMonitor == IntPtr.Zero) return false;
+
+            if (!await BusLock.WaitAsync(BusLockTimeoutMs).ConfigureAwait(false)) return false;
+            try
+            {
+                if (!GetNumberOfPhysicalMonitorsFromHMONITOR(hMonitor, out uint count) || count == 0)
+                {
+                    return TryReadInternalLcdBrightness(out _);
+                }
+
+                var physicalMonitors = new PHYSICAL_MONITOR[count];
+                if (!GetPhysicalMonitorsFromHMONITOR(hMonitor, count, physicalMonitors))
+                {
+                    return false;
+                }
+
+                try
+                {
+                    // 0 is a valid physical handle (see GetOrCreateSession); never skip it.
+                    var reading = await ReadDdcFeatureAsync(physicalMonitors[0].hPhysicalMonitor, DdcFeature.Brightness).ConfigureAwait(false);
+                    return reading.Ok;
+                }
+                finally
+                {
+                    DestroyPhysicalMonitors(count, physicalMonitors);
+                }
+            }
+            catch
+            {
+                return false;
+            }
+            finally
+            {
+                try
+                {
+                    await DdcPauseAsync(VesaInterCommandDelayMs).ConfigureAwait(false);
+                }
+                finally
+                {
+                    BusLock.Release();
+                }
+            }
+        }
+
+        #endregion
 
         public static List<int> GetConnectedSlotIndices(ScreenBrightnessConfig? cfg = null)
         {
@@ -1653,6 +1841,7 @@ namespace KeyPulse
         private static async Task<bool> WriteSingleScreenHardwareWithRetryAsync(int slotIndex, int brightness, int contrast, bool writeBrightness, bool writeContrast)
         {
             await HardwareWriteGate.WaitAsync().ConfigureAwait(false);
+            var attempt = new DdcWriteAttempt();
             try
             {
                 var testWriter = HardwareWriteOverrideForTesting;
@@ -1672,6 +1861,7 @@ namespace KeyPulse
                     if (!bound.TryGetValue(slotIndex, out var mon))
                     {
                         Program.LogDebug($"[ScreenBrightness] WriteSingleScreenHardwareWithRetryAsync slot={slotIndex} not found in bound monitors (bound count={bound.Count})");
+                        ParkUntilBusReady(slotIndex, "display not enumerated yet");
                         return false;
                     }
 
@@ -1685,13 +1875,14 @@ namespace KeyPulse
                         return true;
                     }
 
-                    if (await TryWriteDdcMonitorAsync(mon.HMonitor, brightness, contrast, canWriteB, canWriteC).ConfigureAwait(false))
+                    if (await TryWriteDdcMonitorAsync(mon.HMonitor, brightness, contrast, canWriteB, canWriteC, attempt).ConfigureAwait(false))
                     {
                         Program.LogDebug($"[ScreenBrightness] WriteSingleScreenHardwareWithRetryAsync slot={slotIndex} TryWriteDdcMonitorAsync succeeded");
                         await Task.Delay(30).ConfigureAwait(false);
                         return true;
                     }
 
+                    if (mon.IsInternalPanel && writeBrightness) attempt.CommandSent = true;
                     if (mon.IsInternalPanel && writeBrightness && TryWriteInternalLcdBrightness(brightness))
                     {
                         Program.LogDebug($"[ScreenBrightness] WriteSingleScreenHardwareWithRetryAsync slot={slotIndex} TryWriteInternalLcdBrightness succeeded");
@@ -1704,10 +1895,13 @@ namespace KeyPulse
                     if (refreshed.TryGetValue(slotIndex, out var freshMon) && freshMon.HMonitor != mon.HMonitor)
                     {
                         await DdcPauseAsync(DdcWriteSafety.CommandSpacingMs).ConfigureAwait(false);
-                        bool freshOk = await TryWriteDdcMonitorAsync(freshMon.HMonitor, brightness, contrast, writeBrightness, writeContrast).ConfigureAwait(false);
+                        bool freshOk = await TryWriteDdcMonitorAsync(freshMon.HMonitor, brightness, contrast, writeBrightness, writeContrast, attempt).ConfigureAwait(false);
                         Program.LogDebug($"[ScreenBrightness] WriteSingleScreenHardwareWithRetryAsync slot={slotIndex} retry freshMon hMon={freshMon.HMonitor} result={freshOk}");
+                        if (!freshOk && !attempt.CommandSent) ParkUntilBusReady(slotIndex, "no reply to the read before the write");
                         return freshOk;
                     }
+
+                    if (!attempt.CommandSent) ParkUntilBusReady(slotIndex, "no reply to the read before the write");
                 }
                 catch (Exception ex)
                 {
@@ -2462,12 +2656,78 @@ namespace KeyPulse
             NotifyStateChanged();
         }
 
+        /// <summary>Slot indices (0..2) in the left-to-right order the user arranged the screen cards in.</summary>
+        public static List<int> GetDisplayOrder()
+        {
+            lock (ConfigLock)
+            {
+                return OrderByDisplayPosition(GetLiveConfigLocked(), Enumerable.Range(0, MaxScreens));
+            }
+        }
+
+        /// <summary>Positions must be a permutation of 0..n-1; anything else (older configs: -1) means slot order.</summary>
+        private static void EnsureValidDisplayPositions(List<ScreenHardwareSetting> screens)
+        {
+            var positions = screens.Select(s => s.DisplayPosition).ToList();
+            if (positions.Any(p => p < 0 || p >= MaxScreens) || positions.Distinct().Count() != positions.Count)
+            {
+                foreach (var sc in screens) sc.DisplayPosition = sc.SlotIndex;
+            }
+        }
+
+        private static List<int> OrderByDisplayPosition(ScreenBrightnessConfig cfg, IEnumerable<int> slots)
+        {
+            return slots
+                .OrderBy(slot => cfg.Screens.FirstOrDefault(s => s.SlotIndex == slot)?.DisplayPosition ?? slot)
+                .ThenBy(slot => slot)
+                .ToList();
+        }
+
+        /// <summary>
+        /// Audit #52: swaps the on-screen positions of two screen cards and remembers it. Only the card ORDER
+        /// changes: names, levels, presets and shortcuts stay with their physical monitor, and nothing is
+        /// written to any monitor. The ⇄ links stay where they are drawn (between card positions), so a
+        /// linked pair of positions is still linked after the move.
+        /// </summary>
+        public static bool SwapDisplayPositions(int slotA, int slotB)
+        {
+            if (slotA == slotB || slotA < 0 || slotB < 0 || slotA >= MaxScreens || slotB >= MaxScreens) return false;
+
+            lock (ConfigLock)
+            {
+                var cfg = GetLiveConfigLocked();
+                var a = cfg.Screens.FirstOrDefault(x => x.SlotIndex == slotA);
+                var b = cfg.Screens.FirstOrDefault(x => x.SlotIndex == slotB);
+                if (a == null || b == null) return false;
+                EnsureValidDisplayPositions(cfg.Screens);
+
+                var connected = GetConnectedSlotIndices(cfg);
+                var visibleBefore = OrderByDisplayPosition(cfg, connected);
+                var gapLinks = visibleBefore.Select(slot => cfg.Screens.First(x => x.SlotIndex == slot).IsLinkedToNext).ToList();
+
+                (a.DisplayPosition, b.DisplayPosition) = (b.DisplayPosition, a.DisplayPosition);
+
+                var visibleAfter = OrderByDisplayPosition(cfg, connected);
+                for (int i = 0; i < visibleAfter.Count; i++)
+                {
+                    cfg.Screens.First(x => x.SlotIndex == visibleAfter[i]).IsLinkedToNext = gapLinks[i];
+                }
+
+                Program.LogDebug($"[ScreenBrightness] Swapped display positions of slot {slotA} and slot {slotB}; order is now {string.Join(",", OrderByDisplayPosition(cfg, Enumerable.Range(0, MaxScreens)))}.");
+                SaveConfigInternal(cfg);
+            }
+
+            NotifyStateChanged();
+            return true;
+        }
+
         public static List<int> GetLinkedSlotGroup(ScreenBrightnessConfig cfg, int slotIndex)
         {
-            var connected = GetConnectedSlotIndices(cfg);
+            // "Linked to next" means "linked to the card on my right", so walk the cards in display order.
+            var connected = OrderByDisplayPosition(cfg, GetConnectedSlotIndices(cfg));
             if (!connected.Contains(slotIndex))
             {
-                connected = cfg.Screens.Select(s => s.SlotIndex).OrderBy(k => k).ToList();
+                connected = OrderByDisplayPosition(cfg, cfg.Screens.Select(s => s.SlotIndex));
             }
             if (!connected.Contains(slotIndex)) return new List<int> { slotIndex };
 
@@ -2808,7 +3068,7 @@ namespace KeyPulse
         /// waiting for <see cref="BusLock"/> or for the VESA inter-command spacing yields its ThreadPool thread.
         /// The trailing spacing runs before the lock is released so the next bus user always gets a quiet bus.
         /// </summary>
-        private static async Task<bool> TryWriteDdcMonitorAsync(IntPtr hMonitor, int brightnessPercent, int contrastPercent, bool writeBrightness, bool writeContrast)
+        private static async Task<bool> TryWriteDdcMonitorAsync(IntPtr hMonitor, int brightnessPercent, int contrastPercent, bool writeBrightness, bool writeContrast, DdcWriteAttempt? attempt = null)
         {
             if (hMonitor == IntPtr.Zero || (!writeBrightness && !writeContrast)) return false;
 
@@ -2823,9 +3083,11 @@ namespace KeyPulse
                 var busWriter = DdcBusWriteOverrideForTesting;
                 if (busWriter != null)
                 {
+                    // A fake bus cannot say what it sent; count it as sent so tests never defer.
+                    if (attempt != null) attempt.CommandSent = true;
                     return busWriter(hMonitor, brightnessPercent, contrastPercent, writeBrightness, writeContrast);
                 }
-                return await WriteDdcMonitorOnBusAsync(hMonitor, brightnessPercent, contrastPercent, writeBrightness, writeContrast).ConfigureAwait(false);
+                return await WriteDdcMonitorOnBusAsync(hMonitor, brightnessPercent, contrastPercent, writeBrightness, writeContrast, attempt).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -2846,7 +3108,7 @@ namespace KeyPulse
         }
 
         /// <summary>Native DDC/CI command sequence; the caller must hold <see cref="BusLock"/>.</summary>
-        private static async Task<bool> WriteDdcMonitorOnBusAsync(IntPtr hMonitor, int brightnessPercent, int contrastPercent, bool writeBrightness, bool writeContrast)
+        private static async Task<bool> WriteDdcMonitorOnBusAsync(IntPtr hMonitor, int brightnessPercent, int contrastPercent, bool writeBrightness, bool writeContrast, DdcWriteAttempt? attempt = null)
         {
             if (!GetNumberOfPhysicalMonitorsFromHMONITOR(hMonitor, out uint count) || count == 0)
             {
@@ -2883,6 +3145,7 @@ namespace KeyPulse
                             v => SetVCPFeature(hPhysical, 0x10, v),
                             DdcPauseAsync).ConfigureAwait(false);
                         wroteB = DdcWriteSafety.IsSuccess(outcome);
+                        if (attempt != null && (outcome == DdcWriteOutcome.Written || outcome == DdcWriteOutcome.Failed)) attempt.CommandSent = true;
                         Program.LogDebug($"[DDC] Brightness write hPhysical={hPhysical} target={brightnessPercent}% -> {outcome} (win32Err={(wroteB ? 0 : Marshal.GetLastWin32Error())})");
                     }
 
@@ -2901,6 +3164,7 @@ namespace KeyPulse
                             v => SetVCPFeature(hPhysical, 0x12, v),
                             DdcPauseAsync).ConfigureAwait(false);
                         wroteC = DdcWriteSafety.IsSuccess(outcome);
+                        if (attempt != null && (outcome == DdcWriteOutcome.Written || outcome == DdcWriteOutcome.Failed)) attempt.CommandSent = true;
                         Program.LogDebug($"[DDC] Contrast write hPhysical={hPhysical} target={contrastPercent}% -> {outcome} (win32Err={(wroteC ? 0 : Marshal.GetLastWin32Error())})");
                     }
 

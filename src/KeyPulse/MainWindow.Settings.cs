@@ -241,7 +241,8 @@ namespace KeyPulse
             string[] tabDescriptions = {
                 "Configure Windows startup behavior, privileges, sound effects, preferred browser, and typing speed.",
                 "Customize visual theme (System, Light, Dark) and interface appearance across KeyPulse.",
-                "Manage multi-monitor screen brightness synchronization and automated desktop icon layouts.",
+                "Manage multi-monitor screen brightness, hardware DDC/CI control, and brightness hotkeys.",
+                "Save and restore desktop icon layouts across different monitor setups.",
                 "Check for updates, manage update channels, export/import backups, and factory reset."
             };
 

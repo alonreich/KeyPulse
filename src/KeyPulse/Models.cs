@@ -390,10 +390,31 @@ namespace KeyPulse
             {
                 if (RegistrationStatus.StartsWith("Active", StringComparison.OrdinalIgnoreCase)
                     || RegistrationStatus.StartsWith("Ready", StringComparison.OrdinalIgnoreCase)) return AppBrush("AppSuccessSoftBrush");
-                if (RegistrationStatus.StartsWith("Disabled", StringComparison.OrdinalIgnoreCase)) return AppBrush("AppDisabledForegroundBrush");
+                if (RegistrationStatus.StartsWith("Disabled", StringComparison.OrdinalIgnoreCase)) return AppBrush("AppTextMutedBrush");
                 if (RegistrationStatus.StartsWith("Waiting", StringComparison.OrdinalIgnoreCase)
                     || RegistrationStatus.StartsWith("Partial", StringComparison.OrdinalIgnoreCase)) return AppBrush("AppWarningBrush");
                 return AppBrush("AppDangerBrush");
+            }
+        }
+
+        /// <summary>
+        /// Audit #5: the status is told by SHAPE as well as colour, so it reads without colour vision
+        /// and without hovering: check = working, exclamation = partly working or waiting, cross = not
+        /// working, dash = switched off, play = manual (Run button / tray menu only).
+        /// </summary>
+        [JsonIgnore]
+        public string StatusGlyph
+        {
+            get
+            {
+                if (RegistrationStatus.StartsWith("Disabled", StringComparison.OrdinalIgnoreCase)) return "–";
+                if (RegistrationStatus.StartsWith("Ready (Manual)", StringComparison.OrdinalIgnoreCase)) return "▶";
+                if (RegistrationStatus.StartsWith("Active", StringComparison.OrdinalIgnoreCase)
+                    || RegistrationStatus.StartsWith("Ready", StringComparison.OrdinalIgnoreCase)) return "✓";
+                if (RegistrationStatus.StartsWith("Waiting", StringComparison.OrdinalIgnoreCase)
+                    || RegistrationStatus.StartsWith("Partial", StringComparison.OrdinalIgnoreCase)
+                    || RegistrationStatus.StartsWith("Pending", StringComparison.OrdinalIgnoreCase)) return "!";
+                return "✕";
             }
         }
 
@@ -402,7 +423,7 @@ namespace KeyPulse
         {
             get
             {
-                if (!IsEnabled) return AppBrush("AppDangerBrush");
+                if (!IsEnabled) return AppBrush("AppDangerFillBrush");
                 return AppBrush("AppPanelRaisedBrush");
             }
         }
@@ -430,6 +451,7 @@ namespace KeyPulse
                 _registrationStatus = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(RegistrationBrush));
+                OnPropertyChanged(nameof(StatusGlyph));
                 OnPropertyChanged(nameof(StatusTooltip));
                 OnPropertyChanged(nameof(StatusLabel));
                 OnPropertyChanged(nameof(StatusButtonBackground));
@@ -792,6 +814,11 @@ namespace KeyPulse
         public int VirtualBrightness { get; set; } = 50;
         public int VirtualContrast { get; set; } = 50;
         public bool IsLinkedToNext { get; set; } = false;
+        /// <summary>
+        /// Left-to-right position of this screen's card (0 = leftmost). The user can drag cards to match the
+        /// physical desk layout; -1 (older configs) means "use the slot order".
+        /// </summary>
+        public int DisplayPosition { get; set; } = -1;
     }
 
     public class ScreenCycleEntry

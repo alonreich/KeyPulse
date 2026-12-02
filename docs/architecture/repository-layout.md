@@ -61,7 +61,8 @@
 │       ├── ScreenBrightnessBusLockThreadStarvationTests.cs
 │       ├── ScreenBrightnessHotkeyRetryTests.cs
 │       ├── ScreenBrightnessMutableConfigRaceTests.cs
-│       └── ScreenBrightnessUiRenderThrashingTests.cs
+│       ├── ScreenBrightnessUiRenderThrashingTests.cs
+│       └── WakeRecoveryAndScreenOrderTests.cs
 ├── .gitattributes
 ├── .gitignore
 ├── build.cmd                # Official release and build entry point (non-interactive, pushes to GitHub)
