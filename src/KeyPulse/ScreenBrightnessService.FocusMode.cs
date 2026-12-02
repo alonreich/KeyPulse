@@ -16,7 +16,7 @@ namespace KeyPulse
     /// - Presets and per-screen shortcuts set absolute levels, so they simply end Focus Mode.
     ///
     /// Every level change goes through the existing per-screen throttled write path
-    /// (QueueThrottledHardwareWrite), so the DDC/CI guard rails in project_structure.txt still apply.
+    /// (QueueThrottledHardwareWrite), so the DDC/CI guard rails in docs/index.md still apply.
     /// </summary>
     public static partial class ScreenBrightnessService
     {

@@ -8,7 +8,7 @@ namespace KeyPulse.Tests
     /// <summary>
     /// Regression guard (incident 2026-10-23): dxva2 physical monitor handle 0 is VALID. A process gets 0 whenever no
     /// other app (e.g. Twinkle Tray) holds a handle, and rejecting it silently disabled every brightness read and write.
-    /// See project_structure.txt guard rail 9 and docs/architecture/screen-brightness.md "Known Pitfall".
+    /// See docs/index.md guard rail 9 and docs/architecture/screen-brightness.md "Known Pitfall".
     /// </summary>
     [TestClass]
     public partial class PhysicalMonitorHandleZeroGuardTests

@@ -1,6 +1,6 @@
 # Backup & Restore
 
-> Read `project_structure.txt` (mandatory rules + hardware guard rails) before this file. Route: [`docs/index.md`](../index.md).
+> Read [`docs/index.md`](../index.md) first (mandatory rules, hardware guard rails, routing).
 
 ## Backup & Restore (`BackupService.cs`)
 Everything that can refuse, warn or roll back lives in `BackupService` so the UI cannot skip a check.

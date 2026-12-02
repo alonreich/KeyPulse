@@ -1,6 +1,6 @@
 # Main Window, Settings & Extracted Services
 
-> Read `project_structure.txt` (mandatory rules + hardware guard rails) before this file. Route: [`docs/index.md`](../index.md).
+> Read [`docs/index.md`](../index.md) first (mandatory rules, hardware guard rails, routing).
 
 ## Configuration & State UI (`MainWindow.axaml` & `.cs`)
 - **Settings, one place per option (U2 / U8)**: the Brightness and Desktop Organizer tabs only turn the feature on and open its window (with a read-only summary); their options live only in those windows. One **Reset…** button (top right, every tab) opens `AskResetGroupsAsync`: a checkbox per group (General, Appearance, Brightness, Desktop Organizer options, Updates), the current tab pre-ticked; shortcuts and saved layouts are never reset. The separate "Restore Tab Defaults" and "Danger Zone — Factory Reset" card are gone.
@@ -46,7 +46,7 @@
   the two columns it physically sits between, and `CaptureShortcutColumnWidths` reads indices
   0/2/4/6 into their matching settings.
 - **Status column is a dot**: the row's Status cell is a 12 px `Ellipse` filled with `RegistrationBrush`; the words (`StatusTooltip`) are in its tool tip and `StatusLabel` is its automation name. The column is 56..120 px (default 64).
-- **Key names**: `HotkeyManager` owns the ONLY key-name table (`CanonicalKeyNames` / `KeyNameAliases`). `MainWindow.MapAvaloniaKeyToVirtualKey` is the single bridge from Avalonia's `Key` enum. Never write `Key.ToString()` into the shortcut box: `Add` (the keypad plus) used to parse as `0xBB`, the `=` key, so the shortcut the user tested was not the one that got registered.
+- **Key names**: `HotkeyManager` owns the ONLY key-name table (`CanonicalKeyNames` / `KeyNameAliases`). `MainWindow.MapAvaloniaKeyToVirtualKey` is the single bridge from Avalonia's `Key` enum. Never write `Key.ToString()` into the shortcut box: `Add` (the keypad plus) would parse as `0xBB`, the `=` key, so the shortcut the user tested would not be the one that gets registered.
 - **No static event may outlive the window**: `_rawKeyHandler` holds the `HotkeyManager.OnRawKey` subscription so `OnClosed` can detach it. `HotkeyManager` is static, so a lambda left subscribed there keeps the window and its whole visual tree alive for the life of the process.
 - **Every launched process is released**: each `Process.Start` result is wrapped in `using`. "Open folder" and "Launch program" fire on every shortcut press, so discarding the handle accumulated them between collections.
 - **Non-activating notices**: `ShowActionMessage` and the typing-progress window set `ShowActivated = false` and never call `Activate()`. A shortcut failing mid-sentence must not pull the keyboard out of the app the user is typing in.

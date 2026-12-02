@@ -1,6 +1,6 @@
 # File System Paths & Legacy Cleanup
 
-> Read `project_structure.txt` (mandatory rules + hardware guard rails) before this file. Route: [`docs/index.md`](../index.md).
+> Read [`docs/index.md`](../index.md) first (mandatory rules, hardware guard rails, routing).
 
 > [!IMPORTANT]
 > **AI AGENT DIRECTIVE:** DO NOT delete or overwrite this section. If you change a path used by this application, you MUST move the old path to the "Legacy / Deprecated Paths" list and add the new path to the "Active Paths" list. The application installer and uninstaller (`SetupWindow.cs`) MUST always take full responsibility for explicitly targeting and permanently deleting all legacy paths to maintain a pristine user environment.
@@ -36,14 +36,14 @@
 - **Explorer Context Menu (registry, HKCU):** `Software\Classes\*\shell\KeyPulse.Add`, `Software\Classes\Directory\shell\KeyPulse.Add`, `Software\Classes\Directory\Background\shell\KeyPulse.Add` - "Add to KeyPulse" on files, folders and folder background (classic menu on Win10, "Show more options" on Win11). Registered by the installer, removed by the uninstaller.
 - **Named shutdown event:** `KeyPulse_ExitApp` (session shared event, same low-label SDDL as the mutex) - the installer's graceful "please exit now" channel, because closing the main window only hides it.
 - **Developer Sandbox Root (`DEVDATA_01`, Dev Mode Only):** `%LOCALAPPDATA%\KeyPulse_DEV` (`data\` for live sandboxed `config.json`, `desktop_organizer.json`, and `screen_brightness.json`; `keep\` for clean-baseline state restoration across `dev.cmd` runs; `runtime\` for isolated dev native libraries; `%TMP%\KeyPulse_DEV` or `.devlogs\` for dev logs; and `\\.\pipe\KeyPulse_IPC_DEV_Session_<SessionId>` for dev IPC).
-- **Build Logging:** `developer_tools\build.log` and `developer_tools\build.result.txt` (isolated from repository root)
+- **Build Log (dev tooling):** `.\build.log` at the repository root (git-ignored; first line OK / WARN / FAIL), rewritten by `build\RepoBuild` on every `dev.cmd` / `dev_build.cmd` / `build.cmd` run.
 - **Developer Scratch:** `developer_tools\scratch\` (isolated directory for transient icon previews, mockups, and test artifacts)
 
 ## Legacy / Deprecated Paths (Must be cleaned up by Installer/Uninstaller)
 - `C:\Program Files\KeyPulse` (Abandoned global install directory)
 - `C:\Program Files (x86)\KeyPulse` (Abandoned global install directory)
 - `ssl-certificate\KeyPulse_CodeSigning.cer`, `ssl-certificate\private\` and `.git\lost-found\` (moved 2026-12-02 to `..\Projects_Sensitive_Data\KeyPulse\`; must not be recreated inside the repo)
-- `.\build.log` (Legacy build log path at repository root, relocated to `developer_tools\build.log`)
+- `developer_tools\build.log` and `developer_tools\build.result.txt` (build log location of the removed PowerShell pipeline; RepoBuild writes `.\build.log` and no result file)
 - `%TEMP%\KeyPulse_NativeLibs` (Legacy temporary native library extraction folder, superseded by the `runtime` subfolder)
 - `%TEMP%\KeyPulse_Runtime` (Deprecated insecure %TEMP% native library fallback extraction folder, eliminated to prevent DLL hijacking)
 - `%LOCALAPPDATA%\KeyPulse` (Legacy log folder holding `keypulse_debug.txt` / `keypulse_crash.txt`. No uninstaller ever removed it, so a record of every shortcut the user pressed survived uninstalling. Both the installer and the uninstaller now delete it.)

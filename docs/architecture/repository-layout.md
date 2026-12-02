@@ -1,28 +1,28 @@
 # Repository Layout
 
-> Read `project_structure.txt` (mandatory rules + hardware guard rails) before this file. Route: [`docs/index.md`](../index.md).
+> Read [`docs/index.md`](../index.md) first (mandatory rules, hardware guard rails, routing).
 
 ```
 .
 ├── .github/                 # GitHub workflows & CI/CD automation
 ├── build/                   # Release pipeline, verification sentinels, and dev sandbox scripts
-│   ├── RepoBuild/
+│   ├── RepoBuild/           # C# build/release tool run by all three .cmd wrappers
+│   ├── app.json             # RepoBuild configuration (checks, build steps, versioning, release)
+│   ├── Bootstrap.ps1        # Entry script the .cmd wrappers call; builds and runs RepoBuild
 │   ├── DevSandbox.ps1
 │   ├── sentinels.txt
 │   └── VerifySentinels.ps1
 ├── developer_tools/         # Developer utilities, code analysis tools, logs, and scratch assets
-│   ├── build.log            # Mirrored build execution log (isolated from root)
-│   ├── build.result.txt     # One-line build verdict
 │   ├── scratch/             # Transient icon previews, test images, and scratch artifacts
 │   ├── Find_and_Remove_Comments.py
 │   ├── Manual_UnInstall.bat
 │   ├── Pull_Code_files.py
 │   ├── Redundant_Code_Finder.py
 ├── docs/                    # Architecture documentation, changelog, and changes history
-│   ├── index.md             # Task router: which architecture file to read for a change
+│   ├── index.md             # ENTRY POINT: mandatory rules, hardware guard rails, task router
 │   ├── architecture/        # One file per subsystem (see index.md)
-│   ├── CHANGELOG.md         # Public user-facing release notes (SemVer promoted)
-│   └── changes.md           # Continuous technical change ledger for AI agents
+│   ├── CHANGELOG.md         # Public user-facing release notes (stamped per release by build.cmd)
+│   └── changes.md           # Technical change ledger (stamped per release by build.cmd)
 ├── src/                     # Core application source code and resources
 │   └── KeyPulse/
 │       ├── Assets/          # Sound effects and UI media resources
@@ -62,17 +62,20 @@
 │       ├── ScreenBrightnessHotkeyRetryTests.cs
 │       ├── ScreenBrightnessMutableConfigRaceTests.cs
 │       ├── ScreenBrightnessUiRenderThrashingTests.cs
+│       ├── SettingsTabArrayLengthTests.cs
+│       ├── UpdateReleaseNotesHashTests.cs
 │       └── WakeRecoveryAndScreenOrderTests.cs
 ├── .gitattributes
 ├── .gitignore
+├── build.log                # Last build log (git-ignored, rewritten every run)
 ├── build.cmd                # Official release and build entry point (non-interactive, pushes to GitHub)
 ├── dev.cmd                  # Developer sandbox entry point (watch, rebuild, trace, sandbox)
 ├── dev_build.cmd            # Fast local NativeAOT test compiler (no git/tag/remote operations)
 ├── Directory.Build.props    # Central build configuration properties
 ├── LICENSE                  # Project license
-├── project_structure.txt    # Entry point: mandatory rules + hardware guard rails, routes to docs/index.md
+├── project_structure.txt    # Pointer to docs/index.md (kept for tools that look for it)
 ├── README.md                # Project README and quickstart guide
-└── version.txt              # SemVer version stamp
+└── version.txt              # Calendar version yyyy.MM.dd.HHmm, stamped by build.cmd
 ```
 
 **Outside the repository (never inside it, not even git-ignored):** `..\Projects_Sensitive_Data\KeyPulse\` holds the project's sensitive data - `ssl-certificate\KeyPulse_CodeSigning.cer` (public signing certificate), `ssl-certificate\private\` (optional offline `.pfx` backups), and `git-lost-found\` (old `git fsck --lost-found` recoveries). Details: [`paths.md`](paths.md) > Sensitive Data.

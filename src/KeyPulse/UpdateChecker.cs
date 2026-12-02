@@ -71,6 +71,20 @@ namespace KeyPulse
         private static readonly HttpClient Client = CreateClient();
         private static readonly HttpClient DownloadClient = CreateDownloadClient();
 
+        /// <summary>
+        /// Fallback when GitHub's asset digest is missing: reads the exe hash from the release notes.
+        /// Accepts the line build.cmd writes under "### SHA-256" ("- KeyPulse.exe: `hex`") and the
+        /// older "SHA-256: hex" / "hash: hex" forms. Returns null when no 64-hex hash is found.
+        /// </summary>
+        internal static string? TryParseSha256FromReleaseNotes(string? body)
+        {
+            if (string.IsNullOrWhiteSpace(body)) return null;
+            var m = System.Text.RegularExpressions.Regex.Match(body,
+                @"(?:KeyPulse\.exe|SHA-?256|hash):\s*`?([a-fA-F0-9]{64})`?",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            return m.Success ? m.Groups[1].Value.ToLowerInvariant() : null;
+        }
+
         private static HttpClient CreateClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
@@ -194,13 +208,9 @@ namespace KeyPulse
                     var d = exeAsset.Digest.Trim();
                     expectedSha256 = d.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) ? d.Substring(7) : d;
                 }
-                if (string.IsNullOrWhiteSpace(expectedSha256) && !string.IsNullOrWhiteSpace(release.Body))
+                if (string.IsNullOrWhiteSpace(expectedSha256))
                 {
-                    var m = System.Text.RegularExpressions.Regex.Match(release.Body, @"(?:SHA-?256|hash):\s*`?([a-fA-F0-9]{64})`?", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-                    if (m.Success)
-                    {
-                        expectedSha256 = m.Groups[1].Value.ToLowerInvariant();
-                    }
+                    expectedSha256 = TryParseSha256FromReleaseNotes(release.Body);
                 }
                 if (string.IsNullOrWhiteSpace(expectedSha256) && release.Assets != null)
                 {

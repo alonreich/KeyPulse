@@ -1,6 +1,6 @@
 # Desktop Organizer
 
-> Read `project_structure.txt` (mandatory rules + hardware guard rails) before this file. Route: [`docs/index.md`](../index.md).
+> Read [`docs/index.md`](../index.md) first (mandatory rules, hardware guard rails, routing).
 
 ## Desktop Organizer (`DesktopOrganizerService.cs` & `DesktopOrganizerWindow.axaml.cs`)
 - **Multi-Monitor Layout Management**: Captures and restores desktop icon coordinates across single and multi-display setups. Layout profiles are persisted to `%APPDATA%\KeyPulse\desktop_organizer.json`. Each icon is saved with its monitor index and its offset from that monitor's work area; restore puts it at the same offset on the monitor with the same index (the main screen when that monitor is gone), clamped inside the work area, with no proportional scaling. When the current displays differ from the saved ones, the restore report says so (`DescribeDisplayDifference`). Features 4 customizable placement options for unsaved new icons: Center of primary screen (Default), Untouched in place, Align down right side, and Center of secondary monitor.
