@@ -4,6 +4,7 @@
 
 ## [Unreleased]
 
+## [v2026.12.02.1629] - 2026-12-02
 ### Documentation Audit Fixes: One Entry Document, Release Docs Rebuilt from Code, Stamped Tech Changelog (`docs/*`, `project_structure.txt`, `build/app.json`, `build/RepoBuild/Config.cs`, `Release.cs`, `UpdateChecker.cs`, `CoreTests.cs`, `Pull_Code_files.py`)
 - Entry point merged into `docs/index.md` (overview, global directives, 9 hardware guard rails as one-line rules, routing tables); `project_structure.txt` is a 2-line pointer. Architecture headers, `CoreTests` repo-root marker (`docs/index.md`), `Pull_Code_files.py`, and two code comments now point there. Guard-rail detail lives only in `screen-brightness.md` (new explicit Delta-Only Hardware Filtering bullet).
 - `dev-workflow-release.md` rewritten from `build\RepoBuild`: argument-free wrappers, dev version `0.<yymm>.<ddhh>.<mm>` (`Versioning.Dev`), release prerequisites (MSVC linker, `ai-sanitize.exe`, identical-to-origin, green CI, signing key), real release order (push before draft upload), `Release.Undo` = `git reset --hard`, ILCompiler retry in `Steps.cs`, retention keep = 5. `boot-install-update.md` points there instead of repeating it; `paths.md` / `repository-layout.md` fixed (`.\build.log` at root, `build/Bootstrap.ps1`, `build/app.json`, calendar version, new tests).
