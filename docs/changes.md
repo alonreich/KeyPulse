@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+### Docs: Versioning Statement and Remaining Past-Incident Narratives (`docs/CHANGELOG.md`, `boot-install-update.md`, `screen-brightness.md`)
+- `CHANGELOG.md` header now states calendar versions (`vyyyy.MM.dd.HHmm`, UTC) instead of claiming Semantic Versioning.
+- `boot-install-update.md` "Elevated uninstall retry" states the reason as a present-tense rule instead of a past failure.
+- `screen-brightness.md` "Known Pitfall: Physical Monitor Handle `0` Is Valid": dated incident history (symptom story, cause story, proof) replaced by Why / What a regression looks like; Rule, Guards and How to test kept. Heading text unchanged, so existing references still resolve.
+
 ## [v2026.12.02.1629] - 2026-12-02
 ### Documentation Audit Fixes: One Entry Document, Release Docs Rebuilt from Code, Stamped Tech Changelog (`docs/*`, `project_structure.txt`, `build/app.json`, `build/RepoBuild/Config.cs`, `Release.cs`, `UpdateChecker.cs`, `CoreTests.cs`, `Pull_Code_files.py`)
 - Entry point merged into `docs/index.md` (overview, global directives, 9 hardware guard rails as one-line rules, routing tables); `project_structure.txt` is a 2-line pointer. Architecture headers, `CoreTests` repo-root marker (`docs/index.md`), `Pull_Code_files.py`, and two code comments now point there. Guard-rail detail lives only in `screen-brightness.md` (new explicit Delta-Only Hardware Filtering bullet).

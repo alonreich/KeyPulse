@@ -51,14 +51,13 @@ User-facing names: the overlay is the **Brightness slider**, the full window is 
 - **Theme**: brightness surfaces use theme tokens only (`AppMasterBarStartBrush` / `AppMasterBarEndBrush` for the All screens bar via `ScreenBrightnessOverlayWindow.AppColor`; `AppAccentStrongBrush` + `AppOnAccentTextBrush` for the linked ⇄ SYNC button, slot and cycle badges; `AppSuccessFillBrush` for ACTIVE). White text only on fills with at least 4.5:1.
 - **Test seam**: `ConnectedMonitorsOverrideForTesting` replaces monitor enumeration (HMonitor, hardware id, primary) so slot binding, linking and Focus Mode run in tests without hardware.
 
-## Known Pitfall: Physical Monitor Handle `0` Is Valid (Incident 2026-10-23)
+## Known Pitfall: Physical Monitor Handle `0` Is Valid
 
-- **Symptom**: sliders and brightness hotkeys did nothing, but only while no other brightness app was running. Starting Twinkle Tray "fixed" KeyPulse; closing it broke KeyPulse again. Log showed `TryWriteDdcMonitorAsync ... anySucceeded=False` in under 1 ms with no `Brightness write` line.
-- **Cause**: dxva2 numbers physical monitor handles from `0`. When no other process holds one, `GetPhysicalMonitorsFromHMONITOR` succeeds and returns `hPhysicalMonitor == 0`. KeyPulse treated `0` as "null handle" and skipped every read, write and session. With Twinkle Tray running it held the low numbers, so KeyPulse got `482` and worked.
-- **Proof**: with no other DDC app running, `GetMonitorBrightness(hPhysicalMonitor = 0, ...)` returns `True` and the real level.
+- **Why**: dxva2 numbers physical monitor handles from `0`. When no other process holds one, `GetPhysicalMonitorsFromHMONITOR` succeeds and returns `hPhysicalMonitor == 0`, and `GetMonitorBrightness(0, ...)` works normally. Another DDC app running (Twinkle Tray etc.) holds the low numbers, so KeyPulse then gets a non-zero handle.
+- **What a regression looks like**: sliders and brightness hotkeys do nothing, but only while no other brightness app runs; the log shows `TryWriteDdcMonitorAsync ... anySucceeded=False` in under 1 ms with no `Brightness write` line.
 - **Rule**: the return value of `GetPhysicalMonitorsFromHMONITOR` is the ONLY validity check. Never compare `hPhysicalMonitor` / `HPhysicalMonitor` / `hPhys` to `IntPtr.Zero`. (`hMonitor == IntPtr.Zero`, the HMONITOR from `EnumDisplayMonitors`, is a different handle and stays a valid check.)
 - **Guards**: `PhysicalMonitorHandleZeroGuardTests` fails the build if such a comparison reappears in `ScreenBrightnessService.cs`; `GetOrCreateSession_ZeroPhysicalHandle_IsValidAndStored` covers the session path.
-- **How to test by hand**: quit every other brightness tool (Twinkle Tray, Monitorian, ClickMonitorDDC), then run KeyPulse alone. Testing next to another DDC app hides this bug.
+- **How to test by hand**: quit every other brightness tool (Twinkle Tray, Monitorian, ClickMonitorDDC), then run KeyPulse alone. Testing next to another DDC app hides this failure.
 
 ## Directives
 
