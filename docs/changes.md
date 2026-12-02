@@ -4,6 +4,7 @@
 
 ## [Unreleased]
 
+## [v2026.12.02.1718] - 2026-12-02
 ### Update Check Pointed at a Placeholder Repository (`Program.cs`, `KeyPulse.csproj`, `README.md`, `build/sentinels.txt`, `RepositorySlugTests.cs`)
 - Since the 2026-10-18 placeholder clean-up, `Program.RepositorySlug` was `"dev-user/KeyPulse"`, so `UpdateChecker` queried a repository with no releases ("No release found on GitHub for repository 'dev-user/KeyPulse'") and no installed copy could update. Every release from v2026.10.18.2011 to v2026.12.02.1629 carries it.
 - `REPOSLUG_01`: new MSBuild target `KeyPulseGenerateRepositoryInfo` reads `git remote get-url origin`, extracts `owner/repo`, and writes `obj\...\KeyPulse.RepositoryInfo.g.cs` (`BuildRepositoryInfo.Slug` const; no reflection). Override `-p:KeyPulseRepositorySlug=`. The build errors if it cannot get a valid slug. No user name is in tracked source, so the leak scan stays clean.
