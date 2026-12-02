@@ -30,11 +30,25 @@ internal static class Cli
 
     public static (int Exit, string Out) Capture(string file, params string[] args) => CaptureIn(null, file, args);
 
-    public static (int Exit, string Out) CaptureIn(string? dir, string file, params string[] args)
+    public static (int Exit, string Out) CaptureIn(string? dir, string file, params string[] args) => CaptureCore(Create(file, args, dir, null));
+
+    /// <summary>
+    /// Runs a cmd.exe command line verbatim. ArgumentList escapes embedded quotes as \", which cmd.exe
+    /// does not understand, so a quoted path (e.g. "C:\Program Files (x86)\...\VsDevCmd.bat") broke.
+    /// /s strips only the outer quote pair, so the inner command keeps its own quoting.
+    /// </summary>
+    public static (int Exit, string Out) CaptureCmd(string commandLine)
+    {
+        Process p = Create("cmd.exe", [], null, null);
+        p.StartInfo.Arguments = "/d /s /c \"" + commandLine + "\"";
+        return CaptureCore(p);
+    }
+
+    private static (int Exit, string Out) CaptureCore(Process process)
     {
         try
         {
-            using Process p = Create(file, args, dir, null);
+            using Process p = process;
             p.Start();
             try { p.StandardInput.Close(); } catch (IOException) { }
             Task<string> err = p.StandardError.ReadToEndAsync();
@@ -100,7 +114,7 @@ internal static class Cli
         if (code != 0 || where.Length == 0) return false;
         string devCmd = Path.Combine(where.Split('\n')[0].Trim(), "Common7", "Tools", "VsDevCmd.bat");
         if (!File.Exists(devCmd)) return false;
-        (int exit, string vars) = Capture("cmd.exe", "/d", "/c", $"\"{devCmd}\" -arch=x64 -host_arch=x64 >nul 2>&1 && set");
+        (int exit, string vars) = CaptureCmd($"\"{devCmd}\" -arch=x64 -host_arch=x64 >nul 2>&1 && set");
         if (exit != 0) return false;
         foreach (string line in vars.Split('\n'))
         {
