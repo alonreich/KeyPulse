@@ -22,7 +22,12 @@
 - **Screen Brightness LKG Backup:** `%APPDATA%\KeyPulse\screen_brightness.lkg.json` (last known good copy verified on each successful save/load)
 - **Diagnostic Logs:** `%APPDATA%\KeyPulse\logs\keypulse_debug.txt` and `keypulse_crash.txt` (plus `.old` rollovers). Deliberately inside `%APPDATA%\KeyPulse` so the uninstaller's existing purge of that folder takes them with it.
 - **Restore Rollback Copies:** `%APPDATA%\KeyPulse\config.before-restore-*.json`, `%APPDATA%\KeyPulse\desktop_organizer.before-restore-*.json`, and `%APPDATA%\KeyPulse\screen_brightness.before-restore-*.json` (five most recent kept; removed with the whole folder on uninstall)
-- **Code Signing Assets:** `ssl-certificate/KeyPulse_CodeSigning.cer`, `ssl-certificate/Create-SelfSignedCert.ps1`, `ssl-certificate/Install-Certificate.ps1` (self-signed Authenticode certificate whose thumbprint the updater pins; tamper detection only, no SmartScreen reputation). The signing private key used by `build.cmd` lives exclusively in the build machine's `Cert:\CurrentUser\My` store (optional offline `.pfx` backups live in git-ignored `ssl-certificate/private/`).
+- **Code Signing Scripts (in repo):** `ssl-certificate/Create-SelfSignedCert.ps1`, `ssl-certificate/Install-Certificate.ps1`. They read and write certificates in the sensitive-data folder below, never in the repo. The pinned certificate is self-signed (tamper detection only, no SmartScreen reputation). The signing private key used by `build.cmd` lives exclusively in the build machine's `Cert:\CurrentUser\My` store; `build.cmd` needs no certificate file.
+- **Sensitive Data (outside the repo):** `C:\Software_Development\Projects_Sensitive_Data\KeyPulse\` (override with `KEYPULSE_SENSITIVE_DIR`). Nothing sensitive may live inside the repository folder, even git-ignored, because local tools, AI packagers (`developer_tools\Pull_Code_files.py`) and backups read the whole folder.
+  - `ssl-certificate\KeyPulse_CodeSigning.cer` - public release certificate (thumbprint pinned in `AuthenticodeVerifier.PinnedSignerThumbprints`).
+  - `ssl-certificate\private\KeyPulse_CodeSigning.pfx` - optional offline backup from `Create-SelfSignedCert.ps1 -ExportPfx`.
+  - `git-lost-found\` - old `git fsck --lost-found` recoveries (old file versions) moved out of `.git\lost-found`.
+  - Moved 2026-12-02 from `ssl-certificate\KeyPulse_CodeSigning.cer` and `.git\lost-found\`; the old in-repo paths are listed under Legacy below.
 - **Dedicated Uninstaller Staging:** `%LOCALAPPDATA%\KeyPulse_Uninstall\KeyPulse.exe` (isolated staging directory maintaining PE `OriginalFilename` metadata)
 - **Dedicated Update Staging:** `%LOCALAPPDATA%\KeyPulse\updates\` (or `%LOCALAPPDATA%\KeyPulse_DEV\updates\` in dev mode) for staging downloaded updater packages prior to hash verification and execution
 - **Quarantined Config Backups:** `%APPDATA%\KeyPulse\config.damaged-*.json`, `%APPDATA%\KeyPulse\desktop_organizer.damaged-*.json`, and `%APPDATA%\KeyPulse\screen_brightness.damaged-*.json` (created only when the live configs cannot be parsed; removed with the whole `%APPDATA%\KeyPulse` folder on uninstall)
@@ -37,6 +42,7 @@
 ## Legacy / Deprecated Paths (Must be cleaned up by Installer/Uninstaller)
 - `C:\Program Files\KeyPulse` (Abandoned global install directory)
 - `C:\Program Files (x86)\KeyPulse` (Abandoned global install directory)
+- `ssl-certificate\KeyPulse_CodeSigning.cer`, `ssl-certificate\private\` and `.git\lost-found\` (moved 2026-12-02 to `C:\Software_Development\Projects_Sensitive_Data\KeyPulse\`; must not be recreated inside the repo)
 - `.\build.log` (Legacy build log path at repository root, relocated to `developer_tools\build.log`)
 - `%TEMP%\KeyPulse_NativeLibs` (Legacy temporary native library extraction folder, superseded by the `runtime` subfolder)
 - `%TEMP%\KeyPulse_Runtime` (Deprecated insecure %TEMP% native library fallback extraction folder, eliminated to prevent DLL hijacking)

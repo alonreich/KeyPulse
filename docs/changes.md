@@ -8,6 +8,11 @@ All internal technical, architectural, and low-level engineering changes to KeyP
 
 ## [Unreleased]
 
+### Sensitive Data Moved Out of the Repository (`ssl-certificate/*.ps1`, `project_structure.txt`, `docs/architecture/paths.md`, `repository-layout.md`, `boot-install-update.md`, `.gitignore`)
+- Git-ignored sensitive files no longer live in the repo folder: `ssl-certificate\KeyPulse_CodeSigning.cer` and `.git\lost-found\` (44 recovered objects, 45 MB) moved to `C:\Software_Development\Projects_Sensitive_Data\KeyPulse\` (`ssl-certificate\`, `git-lost-found\`), SHA-256 verified before the originals were removed.
+- `Create-SelfSignedCert.ps1` / `Install-Certificate.ps1` resolve `$certDir` to `<KEYPULSE_SENSITIVE_DIR or C:\Software_Development\Projects_Sensitive_Data\KeyPulse>\ssl-certificate` instead of `$PSScriptRoot`; `-ExportPfx` writes `private\` there.
+- New global directive in `project_structure.txt`; `paths.md` gains a Sensitive Data section and Legacy entries for the old paths. `.gitignore` keeps `*.cer` / `*.pfx` / `ssl-certificate/private/` as a safety net.
+
 ### Settings Window Never Opened When the Last Tab Was Remembered (`MainWindow.Settings.cs`)
 - `Settings_Click` built `tabDescriptions` with 4 entries for 5 `tabNames` (the Desktop icons description was missing and Brightness carried both). With `LastActiveSettingsTab == 4` (Backup & Updates), `tabDescriptions[activeTab]` threw `IndexOutOfRangeException` after `this.Hide()`, so the tray Settings item did nothing visible (17 hits in `keypulse_crash.txt`). Added the missing description and split the Brightness one; new `SettingsTabArrayLengthTests` asserts both arrays have `BackupService.SettingsTabCount` entries.
 - CI fix: `CoreTests.ScreenBrightness_InterDisplaySync_AveragesScreensOnLink` depended on the machine's real monitor count (`GetLinkedSlotGroup` restricts to connected slots; single-monitor CI runners returned a 1-slot group). The test now sets `ForceActiveForTesting = false` around the call so the group comes from the configured screens.

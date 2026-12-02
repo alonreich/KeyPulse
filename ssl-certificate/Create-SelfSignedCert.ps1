@@ -1,7 +1,7 @@
 # ==============================================================================
 # Generate Self-Signed Authenticode Code Signing Certificate for KeyPulse
-# Private key stays in Cert:\CurrentUser\My; only the public .cer is tracked.
-# Optional -ExportPfx writes to git-ignored ssl-certificate\private\.
+# Private key stays in Cert:\CurrentUser\My. The public .cer and the optional -ExportPfx backup
+# are written to the sensitive-data folder outside the repo (see $certDir below).
 # ==============================================================================
 param(
     [switch]$ExportPfx,
@@ -9,7 +9,10 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$certDir = $PSScriptRoot
+# Certificates (public .cer and optional .pfx backups) live OUTSIDE the repo, in
+# C:\Software_Development\Projects_Sensitive_Data\KeyPulse\ssl-certificate (override: $env:KEYPULSE_SENSITIVE_DIR).
+$sensitiveRoot = if ($env:KEYPULSE_SENSITIVE_DIR) { $env:KEYPULSE_SENSITIVE_DIR } else { 'C:\Software_Development\Projects_Sensitive_Data\KeyPulse' }
+$certDir = Join-Path $sensitiveRoot 'ssl-certificate'
 if (-not (Test-Path -LiteralPath $certDir)) {
     New-Item -ItemType Directory -Path $certDir -Force | Out-Null
 }
@@ -37,7 +40,7 @@ if ($ExportPfx) {
     } else {
         Read-Host 'Enter password to protect offline PFX backup' -AsSecureString
     }
-    Write-Host "[CERT] Exporting offline PFX backup to git-ignored $pfxPath..."
+    Write-Host "[CERT] Exporting offline PFX backup to $pfxPath (outside the repo)..."
     Export-PfxCertificate -Cert $cert -FilePath $pfxPath -Password $securePassword | Out-Null
 }
 

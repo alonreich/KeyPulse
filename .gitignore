@@ -491,6 +491,7 @@ test_out/
 build.result.txt
 developer_tools/redundant_code_report.html
 developer_tools/redundant_code_report.jsonl
+# Safety net only: sensitive files belong in C:\Software_Development\Projects_Sensitive_Data\KeyPulse\
 *.pfx
 ssl-certificate/private/
 preview_icon*.png
