@@ -8,6 +8,7 @@ and versions are calendar-based: `vyyyy.MM.dd.HHmm` (UTC build time).
 
 ## [Unreleased]
 
+## [v2026.12.02.2025] - 2026-12-02
 ### Fixed
 - Windows now shows the real publisher of KeyPulse (in Apps & Features and the file's properties) instead of a placeholder name.
 
