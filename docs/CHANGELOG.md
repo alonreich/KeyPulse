@@ -8,6 +8,7 @@ and versions are calendar-based: `vyyyy.MM.dd.HHmm` (UTC build time).
 
 ## [Unreleased]
 
+## [v2026.12.02.1718] - 2026-12-02
 ### Fixed
 - "Check for Updates" works again. Earlier versions looked for updates in the wrong place and always reported "No release found on GitHub". If your copy shows that error, download this version once from the Releases page; after that, updates install by themselves again.
 - The "Download KeyPulse.exe" link in the README works again.
