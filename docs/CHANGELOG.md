@@ -8,6 +8,10 @@ and versions are calendar-based: `vyyyy.MM.dd.HHmm` (UTC build time).
 
 ## [Unreleased]
 
+### Fixed
+- "Check for Updates" works again. Earlier versions looked for updates in the wrong place and always reported "No release found on GitHub". If your copy shows that error, download this version once from the Releases page; after that, updates install by themselves again.
+- The "Download KeyPulse.exe" link in the README works again.
+
 ## [v2026.12.02.1629] - 2026-12-02
 ### Fixed
 - Update checks have a working backup way to confirm a download is genuine if GitHub ever leaves out the file's checksum.

@@ -33,7 +33,7 @@
 
 ## Installation
 
-1. Download the latest official release: [📥 **Download KeyPulse.exe (Latest Release)**](https://github.com/dev-user/KeyPulse/releases/latest/download/KeyPulse.exe)
+1. Download the latest official release: [📥 **Download KeyPulse.exe (Latest Release)**](../../releases/latest/download/KeyPulse.exe)
 2. Run the downloaded `KeyPulse.exe`. 
 3. The built-in setup engine will seamlessly move the executable to its local app data directory, establish all necessary Registry keys, and launch the application into your System Tray.
 
