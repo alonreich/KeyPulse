@@ -9,6 +9,9 @@
          overridden at startup from AppConfig.Theme (System / Light / Dark). -->
     <Application.Resources>
         <ResourceDictionary>
+            <!-- Every theme-dependent token lives ONLY in the theme dictionaries below. Avalonia resolves
+                 a key defined directly on this dictionary BEFORE it looks in ThemeDictionaries, so the old
+                 top-level "fallback" copies of the dark palette silently overrode the whole Light theme. -->
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Dark">
                     <SolidColorBrush x:Key="AppSurfaceBrush" Color="#0f172a" />
@@ -24,6 +27,22 @@
                     <!-- ISSUE_13: the "more content this way" fades follow the theme. Subtle elevation glow instead of black-on-black smudge. -->
                     <Color x:Key="ScrollFadeEdgeColor">#401d4ed8</Color>
                     <SolidColorBrush x:Key="ScrollFadeArrowBrush" Color="#A060a5fa" />
+                    <SolidColorBrush x:Key="AppAccentBrush" Color="#60a5fa" />
+                    <SolidColorBrush x:Key="AppAccentStrongBrush" Color="#2563eb" />
+                    <SolidColorBrush x:Key="AppSuccessBrush" Color="#22c55e" />
+                    <SolidColorBrush x:Key="AppSuccessSoftBrush" Color="#86efac" />
+                    <!-- Text-on-colour fills: white text on these is at least 4.5:1. -->
+                    <SolidColorBrush x:Key="AppSuccessFillBrush" Color="#15803d" />
+                    <!-- Text tokens: at least 4.5:1 on every dark panel colour (#f87171 on #182235 is 5.7:1). -->
+                    <SolidColorBrush x:Key="AppWarningBrush" Color="#f59e0b" />
+                    <SolidColorBrush x:Key="AppDangerBrush" Color="#f87171" />
+                    <SolidColorBrush x:Key="AppDangerFillBrush" Color="#b91c1c" />
+                    <SolidColorBrush x:Key="AppDangerHoverBrush" Color="#991b1b" />
+                    <SolidColorBrush x:Key="AppDisabledForegroundBrush" Color="#94a3b8" />
+                    <SolidColorBrush x:Key="AppDisabledBackgroundBrush" Color="#334155" />
+                    <!-- Brightness "All screens" bar. -->
+                    <SolidColorBrush x:Key="AppMasterBarStartBrush" Color="#1e293b" />
+                    <SolidColorBrush x:Key="AppMasterBarEndBrush" Color="#0f2942" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Light">
                     <SolidColorBrush x:Key="AppSurfaceBrush" Color="#f8fafc" />
@@ -44,32 +63,22 @@
                     <SolidColorBrush x:Key="AppAccentStrongBrush" Color="#1d4ed8" />
                     <SolidColorBrush x:Key="AppSuccessBrush" Color="#15803d" />
                     <SolidColorBrush x:Key="AppSuccessSoftBrush" Color="#166534" />
+                    <SolidColorBrush x:Key="AppSuccessFillBrush" Color="#15803d" />
+                    <!-- Text tokens: amber #f59e0b was 2.2:1 on white; #b45309 is 5.0:1. -->
+                    <SolidColorBrush x:Key="AppWarningBrush" Color="#b45309" />
+                    <SolidColorBrush x:Key="AppDangerBrush" Color="#b91c1c" />
+                    <SolidColorBrush x:Key="AppDangerFillBrush" Color="#b91c1c" />
+                    <SolidColorBrush x:Key="AppDangerHoverBrush" Color="#991b1b" />
+                    <SolidColorBrush x:Key="AppDisabledForegroundBrush" Color="#64748b" />
+                    <SolidColorBrush x:Key="AppDisabledBackgroundBrush" Color="#e2e8f0" />
+                    <SolidColorBrush x:Key="AppMasterBarStartBrush" Color="#eff6ff" />
+                    <SolidColorBrush x:Key="AppMasterBarEndBrush" Color="#e0e7ff" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
 
-            <SolidColorBrush x:Key="AppAccentBrush" Color="#60a5fa" />
-            <SolidColorBrush x:Key="AppAccentStrongBrush" Color="#2563eb" />
+            <!-- Theme-independent tokens only. -->
             <SolidColorBrush x:Key="AppAccentPressedBrush" Color="#1d4ed8" />
-            <SolidColorBrush x:Key="AppSuccessBrush" Color="#22c55e" />
-            <SolidColorBrush x:Key="AppSuccessSoftBrush" Color="#86efac" />
-            <SolidColorBrush x:Key="AppWarningBrush" Color="#f59e0b" />
-            <SolidColorBrush x:Key="AppDangerBrush" Color="#991b1b" />
-            <SolidColorBrush x:Key="AppDangerHoverBrush" Color="#7f1d1d" />
             <SolidColorBrush x:Key="AppOnAccentTextBrush" Color="#ffffff" />
-            <SolidColorBrush x:Key="AppDisabledForegroundBrush" Color="#94a3b8" />
-            <SolidColorBrush x:Key="AppDisabledBackgroundBrush" Color="#334155" />
-
-            <!-- Resilient top-level fallback theme brushes (ensures C# AppBrush and non-variant lookups never fail) -->
-            <SolidColorBrush x:Key="AppSurfaceBrush" Color="#0f172a" />
-            <SolidColorBrush x:Key="AppPanelBrush" Color="#182235" />
-            <SolidColorBrush x:Key="AppPanelRaisedBrush" Color="#1e293b" />
-            <SolidColorBrush x:Key="AppBorderBrush" Color="#334155" />
-            <SolidColorBrush x:Key="AppBorderStrongBrush" Color="#475569" />
-            <SolidColorBrush x:Key="AppTextPrimaryBrush" Color="#f8fafc" />
-            <SolidColorBrush x:Key="AppTextMutedBrush" Color="#b6c2d0" />
-            <SolidColorBrush x:Key="AppInputBrush" Color="#111827" />
-            <SolidColorBrush x:Key="AppHoverBrush" Color="#27364d" />
-            <SolidColorBrush x:Key="AppSelectedBrush" Color="#1d4ed833" />
 
             <sys:Double x:Key="AppFontSizeSmall">11</sys:Double>
             <sys:Double x:Key="AppFontSizeBase">13</sys:Double>
@@ -233,13 +242,49 @@
             <Setter Property="Foreground" Value="{DynamicResource AppTextPrimaryBrush}" />
         </Style>
         <Style Selector="Button.Danger">
-            <Setter Property="Background" Value="{DynamicResource AppDangerBrush}" />
+            <Setter Property="Background" Value="{DynamicResource AppDangerFillBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource AppOnAccentTextBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource AppDangerHoverBrush}" />
         </Style>
         <Style Selector="Button.Danger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Background" Value="{DynamicResource AppDangerHoverBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource AppOnAccentTextBrush}" />
+        </Style>
+
+        <!-- Audit #5: per-row On/Off switch (ToggleButton, so its state is exposed to assistive tech). -->
+        <Style Selector="ToggleButton.RowToggle">
+            <Setter Property="Background" Value="{DynamicResource AppPanelRaisedBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AppBorderStrongBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="ToggleButton.RowToggle /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AppPanelRaisedBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}" />
+        </Style>
+        <Style Selector="ToggleButton.RowToggle:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AppHoverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource AppTextPrimaryBrush}" />
+        </Style>
+        <Style Selector="ToggleButton.RowToggle:checked /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AppSuccessFillBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AppSuccessFillBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource AppOnAccentTextBrush}" />
+        </Style>
+        <Style Selector="ToggleButton.RowToggle:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AppSuccessFillBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource AppOnAccentTextBrush}" />
+        </Style>
+        <Style Selector="ToggleButton.RowToggle:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
+            <Setter Property="BorderThickness" Value="2" />
         </Style>
 
         <Style Selector="TextBox">

@@ -8,6 +8,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Arrange your screens**: in the Brightness slider and Brightness settings, drag a screen's ⠿ grip onto another screen to swap them, so the order matches your desk. KeyPulse remembers it. You can also click the grip for Move left / Move right, or use the arrow keys.
+
+### Fixed
+- Settings now opens again from the tray menu. If you had last left Settings on the Backup & Updates tab, choosing Settings did nothing.
+- Brightness changes right after your PC or monitor wakes up are no longer lost. KeyPulse waits until the monitor is ready and then applies your last setting.
+- Clicking another shortcut while editing one no longer copies your edit into the shortcut you clicked.
+- ▶ Run on a "Type text" or "Paste text" shortcut now sends the text to the app you were using, not into KeyPulse.
+- Light mode now really is light, and error and warning text is easy to read in both themes.
+- Closing the large text editor no longer throws away your changes without asking. Ctrl+Enter applies the text.
+- Each shortcut's status shows a symbol (✓ working, ! waiting, ✕ not working, – off), not just a colour. The On/Off switch is read correctly by screen readers.
+- The status line at the bottom of the main window is short enough to read in full; hover it for details.
+- Brightness badges and the "All screens" bar follow your theme and are easier to read.
+
 ### Security
 - **Rotated Release Code-Signing Certificate & Retired Static Legacy Key**: Replaced the pinned self-signed Authenticode release certificate in `AuthenticodeVerifier.PinnedSignerThumbprints` and `ssl-certificate/KeyPulse_CodeSigning.cer` (keeping private keys strictly outside git in `Cert:\CurrentUser\My`), and removed the retired static `Entropy`/`Entropy` AES fallback from `CryptoHelper`.
 

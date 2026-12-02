@@ -56,3 +56,11 @@ PrepareForMainScreenAdjustment=src/KeyPulse/ScreenBrightnessOverlayWindow.cs
 PrepareForMainScreenAdjustment=src/KeyPulse/ScreenBrightnessWindow.cs
 TaskSchedulerCom=src/KeyPulse/Program.cs
 IsNotFound=src/KeyPulse/TaskSchedulerCom.cs
+
+# UI/UX Audit, Post-Wake Delivery & Screen Order Guards
+HasUncommittedEditorChanges=src/KeyPulse/MainWindow.axaml.cs
+IsForegroundOwnProcess=src/KeyPulse/InputSimulator.cs
+AppDangerFillBrush=src/KeyPulse/App.axaml
+ParkUntilBusReady=src/KeyPulse/ScreenBrightnessService.cs
+SwapDisplayPositions=src/KeyPulse/ScreenBrightnessService.cs
+ScreenCardReorder=src/KeyPulse/ScreenBrightnessOverlayWindow.cs
