@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v2026.12.02.1341] - 2026-12-02
 ### Security
 - The release signing certificate and other sensitive build files are now kept outside the source folder. Nothing changes for you; updates are still signed and verified the same way.
 
