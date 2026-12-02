@@ -1,21 +1,28 @@
 # Technical Changes Log
 
-All internal technical, architectural, and low-level engineering changes to KeyPulse are continuously tracked in this document by autonomous AI agents and core release engineers.
-
-> **AI Agent & Developer Directive**:
-> Whenever an agent or engineer makes technical changes to this repository, record every technical alteration, internal mechanism, refactoring, security validation, and API change under `## [Unreleased]`.
-> During official release packaging, consumer-facing release notes must be curated and promoted to `docs/CHANGELOG.md` in clean, user-friendly language.
+> **AI Agent & Developer Directive**: technical changes only, under `## [Unreleased]`. `build.cmd` stamps that section with the release version. User-facing impact goes to [CHANGELOG.md](CHANGELOG.md). Rules: [index.md](index.md) > Global directives.
 
 ## [Unreleased]
 
+### Documentation Audit Fixes: One Entry Document, Release Docs Rebuilt from Code, Stamped Tech Changelog (`docs/*`, `project_structure.txt`, `build/app.json`, `build/RepoBuild/Config.cs`, `Release.cs`, `UpdateChecker.cs`, `CoreTests.cs`, `Pull_Code_files.py`)
+- Entry point merged into `docs/index.md` (overview, global directives, 9 hardware guard rails as one-line rules, routing tables); `project_structure.txt` is a 2-line pointer. Architecture headers, `CoreTests` repo-root marker (`docs/index.md`), `Pull_Code_files.py`, and two code comments now point there. Guard-rail detail lives only in `screen-brightness.md` (new explicit Delta-Only Hardware Filtering bullet).
+- `dev-workflow-release.md` rewritten from `build\RepoBuild`: argument-free wrappers, dev version `0.<yymm>.<ddhh>.<mm>` (`Versioning.Dev`), release prerequisites (MSVC linker, `ai-sanitize.exe`, identical-to-origin, green CI, signing key), real release order (push before draft upload), `Release.Undo` = `git reset --hard`, ILCompiler retry in `Steps.cs`, retention keep = 5. `boot-install-update.md` points there instead of repeating it; `paths.md` / `repository-layout.md` fixed (`.\build.log` at root, `build/Bootstrap.ps1`, `build/app.json`, calendar version, new tests).
+- `docs/changes.md` is now stamped by `build.cmd`: `app.json` > `techChangelog` (pending `[Unreleased]`, format `## [v{version}] - {date}`); RepoBuild gained `TechChangelogFormat` (`Config.cs`) and `Release.Stamp` passes it. Shipped blocks that sat under `[Unreleased]` were re-headed under the release tag that first contained them (`git show <tag>:docs/changes.md`).
+- Changelog rule kept once in `docs/index.md`; `CHANGELOG.md` / `changes.md` headers are pointers. Resolved security-incident entry removed from `CHANGELOG.md`. Past-bug narratives in `boot-install-update.md`, `hotkeys-input.md`, `main-window.md`, `persistence-interop.md` rewritten as present-tense rules.
+- `UpdateChecker.TryParseSha256FromReleaseNotes` (new) also reads `- KeyPulse.exe: \`hex\`` (the format `Release.Publish` writes), so the release-notes hash fallback works again; `UpdateReleaseNotesHashTests` cover it.
+
 ### RepoBuild MSVC Toolchain Fix & Release Docs Corrected (`build/RepoBuild/Cli.cs`, `docs/architecture/dev-workflow-release.md`, `boot-install-update.md`, `README.md`)
-- `Cli.EnsureMsvcToolchain` ran `cmd.exe /d /c "<VsDevCmd.bat>" ... && set` through `ProcessStartInfo.ArgumentList`, which escapes the inner quotes as `\"`; cmd.exe cannot parse that, so the VS C++ environment never loaded and every NativeAOT build without `link.exe` already on PATH stopped with "the NativeAOT C++ linker is missing". New `Cli.CaptureCmd` passes the command line verbatim (`/d /s /c "..."`). Verified: `dev_build.cmd` from a shell without `link.exe` now logs `[Toolchain] Visual Studio C++ build environment loaded` and builds. Same `Cli.cs` synced into every repo that carries `build\RepoBuild`.
+- `Cli.EnsureMsvcToolchain` ran `cmd.exe /d /c "<VsDevCmd.bat>" ... && set` through `ProcessStartInfo.ArgumentList`, which escapes the inner quotes as `\"`; cmd.exe cannot parse that, so the VS C++ environment never loaded and every NativeAOT build without `link.exe` already on PATH stopped with "the NativeAOT C++ linker is missing". New `Cli.CaptureCmd` passes the command line verbatim (`/d /s /c "..."`). Verified: `dev_build.cmd` from a shell without `link.exe` now logs `[Toolchain] Visual Studio C++ build environment loaded` and builds.
 - Docs: releases no longer ship `SHA256SUMS.txt`; documented the real flow (sign -> atomic push -> draft upload -> GitHub `digest` check -> publish), where the SHA-256 is published (asset `digest` + `### SHA-256` notes section), the updater's lookup order, and retention (`keep` = 5, all assets of older releases, no beta channel).
+
+## [v2026.12.02.1341] - 2026-12-02
 
 ### Sensitive Data Moved Out of the Repository (`ssl-certificate/*.ps1`, `project_structure.txt`, `docs/architecture/paths.md`, `repository-layout.md`, `boot-install-update.md`, `.gitignore`)
 - Git-ignored sensitive files no longer live in the repo folder: `ssl-certificate\KeyPulse_CodeSigning.cer` and `.git\lost-found\` (44 recovered objects, 45 MB) moved to `C:\Software_Development\Projects_Sensitive_Data\KeyPulse\` (`ssl-certificate\`, `git-lost-found\`), SHA-256 verified before the originals were removed.
 - `Create-SelfSignedCert.ps1` / `Install-Certificate.ps1` resolve `$certDir` to `<KEYPULSE_SENSITIVE_DIR or C:\Software_Development\Projects_Sensitive_Data\KeyPulse>\ssl-certificate` instead of `$PSScriptRoot`; `-ExportPfx` writes `private\` there.
 - New global directive in `project_structure.txt`; `paths.md` gains a Sensitive Data section and Legacy entries for the old paths. `.gitignore` keeps `*.cer` / `*.pfx` / `ssl-certificate/private/` as a safety net.
+
+## [v2026.12.02.1126] - 2026-12-02
 
 ### Settings Window Never Opened When the Last Tab Was Remembered (`MainWindow.Settings.cs`)
 - `Settings_Click` built `tabDescriptions` with 4 entries for 5 `tabNames` (the Desktop icons description was missing and Brightness carried both). With `LastActiveSettingsTab == 4` (Backup & Updates), `tabDescriptions[activeTab]` threw `IndexOutOfRangeException` after `this.Hide()`, so the tray Settings item did nothing visible (17 hits in `keypulse_crash.txt`). Added the missing description and split the Brightness one; new `SettingsTabArrayLengthTests` asserts both arrays have `BackupService.SettingsTabCount` entries.
@@ -32,6 +39,8 @@ All internal technical, architectural, and low-level engineering changes to KeyP
 - **#51 Brightness ignored for a few presses after sleep**: after resume / monitor-on the scaler does not answer DDC/CI for a few seconds, so each change failed its read-before-write, sent nothing and was dropped. `OnDisplayChangedOrWoken` now opens a 20 s wake window (`BeginWakeRecoveryWindow`) and invalidates the pre-sleep physical-monitor sessions (the wake probe used to hit the cached session and never touch the bus). A write that failed WITHOUT sending a set command (`DdcWriteAttempt.CommandSent`, plumbed through `TryWriteDdcMonitorAsync` / `WriteDdcMonitorOnBusAsync`; also "display not enumerated yet" and BusLock timeouts) is parked (`ParkUntilBusReady`); `WakeReadinessLoopAsync` probes parked slots once per second with a single brightness READ under BusLock (sequential, 30 ms between displays, 50 ms spacing) and, once one answers, delivers the newest pending level once via `ExecutePendingWriteForSlotAsync` (normal read-before-write policy). A command the monitor received and refused is never retried. Seams `BusReadyProbeOverrideForTesting`, `WakeProbeIntervalMsForTesting`, `EndWakeRecoveryWindowForTesting`.
 - **#52 Reorder screen cards**: `ScreenHardwareSetting.DisplayPosition` (-1 = slot order; normalized to a permutation by `EnsureValidDisplayPositions`), `GetDisplayOrder`, `SwapDisplayPositions` (no hardware write; ⇄ links stay between card positions). `GetLinkedSlotGroup` walks cards in display order. `MergeUnchangedRuntimeFields` also protects `DisplayPosition` / `IsLinkedToNext` from stale snapshots. UI: grip button (`ScreenContainerView.DragHandle`, `ScreenCardReorder.Attach`) on every card in both windows: drag onto another card to swap, or click / Enter for Move left / Move right, or Left / Right arrows.
 - Tests: `WakeRecoveryAndScreenOrderTests` (6). The 4 `ClipboardThreadHwndLeakTests` failures in this environment also fail on the unmodified HEAD.
+
+## [v2026.10.24.1040] - 2026-10-24
 
 ### Release Pipeline Runs from PowerShell 7 Terminals (`build\BuildPipeline.ps1`)
 - The first release attempt failed at signing: `build.cmd` -> Windows PowerShell 5.1 inherited PowerShell 7's `PSModulePath` and could not load `Microsoft.PowerShell.Security`. The pipeline now removes PowerShell 7 module folders from `PSModulePath` when running under 5.1 (reproduced through the same pwsh -> cmd -> powershell -> powershell chain and verified fixed).
@@ -61,6 +70,8 @@ ative.fingerprint` == `BuildNativeLibFingerprint` (app version + embedded resour
 - **#7 Exit handle destruction**: `InvalidateAllSessions(lockTimeoutMs)` returns bool and no longer destroys physical monitor handles without `BusLock` after a timeout. Exit waits at most `App.ExitBusLockTimeoutMs` (1500 ms, was 5000 ms on the UI thread).
 - Tests: `PreShipAuditRegressionTests` (26 tests) incl. WinVerifyTrust on a real Microsoft-signed binary, fingerprint gating, display trigger table and debounce, queued-save ordering/snapshot/read-your-writes, backup throttling and retention, live-owner routing, read-only `Load`, ACK parsing, staged-file claim under a concurrent writer, and bus-busy handle preservation.
 
+## [v2026.10.23.1922] - 2026-10-23
+
 ### UI/UX Simplification Pass 2 (`ScreenBrightnessOverlayWindow.cs`, `ScreenBrightnessWindow.cs`, `ScreenBrightnessService.cs`, `App.axaml(.cs)`, `MainWindow.axaml(.cs)`, `MainWindow.Settings.cs`, `BackupService.cs`, `Models.cs`)
 - **Overlay ⚙ menu**: Identify Screens and Presets & Setup buttons replaced by one ⚙ `MenuFlyout` (Separate contrast sliders / Identify screens / Presets, shortcuts & setup…). `CreateScreenContainer` gains `showLockRatioToggle` (overlay passes false) and `onAssignKey`; `ScreenContainerView.ShowLockRatioToggle`.
 - **⌨ Key per screen** (full window): `OnAssignScreenKey` creates/reuses a slot-specific `ScreenDirectHotkey` (current B/C, `LockRatio = false`) and focuses its recorder box.
@@ -83,6 +94,8 @@ ative.fingerprint` == `BuildNativeLibFingerprint` (app version + embedded resour
 - **Hotkey retry**: `RegisterBrightnessHotkeys` records every parseable combo whose `RegisterHotKey` failed (typically `ERROR_HOTKEY_ALREADY_REGISTERED` while another app owns it) in `_failedBrightnessHotkeys` and starts a one-shot `System.Threading.Timer` (`HotkeyRetryIntervalMs = 10000`). `RetryFailedBrightnessHotkeys` re-attempts them under `CycleLock`, logs each recovery, raises `StateChanged`, and stops the timer once none remain. `UnregisterAllBrightnessHotkeys` clears the pending list and timer. Failure log now includes `win32Err`. Seams: `BrightnessHotkeyRegisterOverrideForTesting`, `BrightnessHotkeyUnregisterOverrideForTesting`, `RetryFailedBrightnessHotkeysForTesting`.
 - **`=` key alias** (`HotKeyManager.cs` `KeyNameAliases`): `"="` now maps to `VK_OEM_PLUS` (0xBB). The shipped default `StepUpHotkey` `"Ctrl+Alt+="` was unparseable (`ParseCombo` returned false), so it never registered on any machine.
 - Covered by `ScreenBrightnessHotkeyRetryTests` and `DdcHandleAllocationRaceTests`. New source-scan guard `PhysicalMonitorHandleZeroGuardTests` fails the test gate if any physical-handle-vs-`IntPtr.Zero` comparison returns to `ScreenBrightnessService.cs`. Documented as guard rail 9 in `project_structure.txt` and as a Known Pitfall in `docs/architecture/screen-brightness.md`.
+
+## [v2026.10.23.1540] - 2026-10-23
 
 ### Documentation Split into Entry Point, Router and Subsystem Files (`project_structure.txt`, `docs/index.md`, `docs/architecture/*.md`, `developer_tools/Pull_Code_files.py`)
 - **`project_structure.txt`** is now the mandatory entry point only (~7 KB, was ~120 KB): project overview, global directives (changelog, no reflection, Dev Mode isolation, UI thread, `ConfigStore`-only config, atomic writes, PerMonitorV2, Windows-only) and the full hardware I2C/DDC guard-rail block, then a pointer to `docs/index.md`.
@@ -135,6 +148,8 @@ ative.fingerprint` == `BuildNativeLibFingerprint` (app version + embedded resour
   - Preserved a 5-attempt retry loop with exponential backoff (`40 * (attempt + 1)` ms) and structured diagnostic logging via `LogDdc` for transient file lock contention.
   - Added comprehensive test coverage in `tests/KeyPulse.Tests/ScreenBrightnessAtomicPersistenceTests.cs`.
 
+## [v2026.10.20.2010] - 2026-10-20
+
 ### Screen Brightness, Desktop Layout Inline Editing & Input Simulation Reliability (`ScreenBrightnessService.cs`, `App.axaml.cs`, `DesktopOrganizerWindow.axaml.cs`, `InputSimulator.cs`)
 - **Brightness Step Hotkeys Persistence (`ScreenBrightnessService.cs`, `App.axaml.cs`)**:
   - Removed early return bypassing `SaveConfig` in `TriggerBrightnessStep` when `cfg.LockMonitorDifferential || connectedSlots.Count == 1`.
@@ -146,6 +161,8 @@ ative.fingerprint` == `BuildNativeLibFingerprint` (app version + embedded resour
 - **Resilient Clipboard Restore (`InputSimulator.cs`)**:
   - Enhanced `RestoreClipboard` with a 40-attempt (up to 1,000 ms) retry loop around `SafeOpenClipboard` to accommodate contention from external clipboard monitors and history managers.
   - Added exception handling and detailed format restoration metrics logging.
+
+## [v2026.10.20.1850] - 2026-10-20
 
 ### Windows Application Security & False-Positive Remediation (`HotKeyManager.cs`, `Program.cs`, `SetupWindow.cs`, `ScreenBrightnessWindow.cs`, `app.manifest`, `BuildPipeline.ps1`)
 - **Keylogger Hook Elimination (`HotKeyManager.cs`, `ScreenBrightnessWindow.cs`)**:
@@ -167,6 +184,8 @@ ative.fingerprint` == `BuildNativeLibFingerprint` (app version + embedded resour
 - **PE Manifest & Trust Alignment (`app.manifest`, `BuildPipeline.ps1`)**:
   - Changed `app.manifest` assemblyIdentity from `KeyPulse.Desktop` to `KeyPulse`, matching `OriginalFilename` and `TargetName`.
   - Removed fallback to untrusted self-signed `.pfx` certificate in `BuildPipeline.ps1`, avoiding `CERT_E_UNTRUSTEDROOT` SmartScreen blocks while enforcing RFC-3161 SHA-256 timestamping when signing certificates are configured.
+
+## [v2026.10.20.1705] - 2026-10-20
 
 ### Display Hardware Control Lockup & Autonomous DDC/CI Bus Recovery (`ScreenBrightnessService.cs`, `HotKeyManager.cs`)
 - **Root Cause Analysis & Throttle State Machine Deadlock Fix**:
@@ -198,6 +217,8 @@ ative.fingerprint` == `BuildNativeLibFingerprint` (app version + embedded resour
 ### Desktop Shell COM PIDL Leak Prevention on Cancellation (`DesktopOrganizerService.cs`)
 - Wrapped `RestoreLayout` loop and unsaved item positioning in `try ... finally` blocks to guarantee `CoTaskMemFree` is called for every unmanaged `item.Pidl` pointer in `unsavedItems`, preventing shell memory leaks when layout restoration is cancelled.
 
+## [v2026.10.20.1259] - 2026-10-20
+
 ### Master Slider Drag Boundary Physics & Breakthrough Interpolation (`ScreenBrightnessOverlayWindow.cs`, `ScreenBrightnessWindow.cs`, `ScreenBrightnessService.cs`)
 - **Two-Stage Drag Boundary Physics**:
   - Implemented `_brickWallUp` and `_brickWallDown` calculations based on drag baseline screens.
@@ -226,6 +247,8 @@ ative.fingerprint` == `BuildNativeLibFingerprint` (app version + embedded resour
   - Balanced preset: 50% brightness & contrast.
   - Daylight / Competitive preset: 75% brightness & contrast.
   - Updated restore defaults dialog text to reflect 25%, 50%, 75%.
+
+## [v2026.10.20.1219] - 2026-10-20
 
 ### Inter-Display Link/Sync Connectors & Real-Time Slider Propagation (Models.cs, ScreenBrightnessService.cs, ScreenBrightnessOverlayWindow.cs, ScreenBrightnessWindow.cs)
 - **Pairwise Display Sync Data Model (Models.cs, ScreenBrightnessService.cs)**:

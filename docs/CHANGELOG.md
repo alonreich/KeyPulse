@@ -4,9 +4,12 @@ All notable changes to KeyPulse are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-> **AI Agent Directive:** Every agent or developer modifying code in this repository MUST maintain this file. Record meaningful technical changes and plain-English user impact under ## [Unreleased].
+> **AI Agent Directive:** user-facing impact only, in plain English, under ## [Unreleased]. Technical detail goes to [changes.md](changes.md). Rules: [index.md](index.md) > Global directives.
 
 ## [Unreleased]
+
+### Fixed
+- Update checks have a working backup way to confirm a download is genuine if GitHub ever leaves out the file's checksum.
 
 ## [v2026.12.02.1341] - 2026-12-02
 ### Security
@@ -26,9 +29,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Each shortcut's status shows a symbol (✓ working, ! waiting, ✕ not working, – off), not just a colour. The On/Off switch is read correctly by screen readers.
 - The status line at the bottom of the main window is short enough to read in full; hover it for details.
 - Brightness badges and the "All screens" bar follow your theme and are easier to read.
-
-### Security
-- **Rotated Release Code-Signing Certificate & Retired Static Legacy Key**: Replaced the pinned self-signed Authenticode release certificate in `AuthenticodeVerifier.PinnedSignerThumbprints` and `ssl-certificate/KeyPulse_CodeSigning.cer` (keeping private keys strictly outside git in `Cert:\CurrentUser\My`), and removed the retired static `Entropy`/`Entropy` AES fallback from `CryptoHelper`.
 
 ## [v2026.10.24.1040] - 2026-10-24
 

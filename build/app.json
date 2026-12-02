@@ -11,6 +11,7 @@
     ]
   },
   "changelog": { "path": "docs/CHANGELOG.md", "pending": "[Unreleased]", "format": "## [v{version}] - {date}" },
+  "techChangelog": { "path": "docs/changes.md", "pending": "[Unreleased]", "format": "## [v{version}] - {date}" },
   "checks": [
     { "title": "Fix sentinels", "devRun": true, "run": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "build/VerifySentinels.ps1", "-RepoRoot", "{repo}"] },
     { "title": "Regression tests", "run": ["dotnet", "test", "tests/KeyPulse.Tests/KeyPulse.Tests.csproj", "--nologo", "-v", "q"] },

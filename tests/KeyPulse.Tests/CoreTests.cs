@@ -69,7 +69,7 @@ namespace KeyPulse.Tests
         public void Changelog_ExistsAndContainsUnreleasedSection()
         {
             var dir = new DirectoryInfo(AppContext.BaseDirectory);
-            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "project_structure.txt")) && !File.Exists(Path.Combine(dir.FullName, "src", "KeyPulse", "KeyPulse.csproj")))
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "docs", "index.md")) && !File.Exists(Path.Combine(dir.FullName, "src", "KeyPulse", "KeyPulse.csproj")))
             {
                 dir = dir.Parent;
             }
@@ -87,7 +87,7 @@ namespace KeyPulse.Tests
         public void TechnicalChanges_ExistsAndContainsUnreleasedSection()
         {
             var dir = new DirectoryInfo(AppContext.BaseDirectory);
-            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "project_structure.txt")) && !File.Exists(Path.Combine(dir.FullName, "src", "KeyPulse", "KeyPulse.csproj")))
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "docs", "index.md")) && !File.Exists(Path.Combine(dir.FullName, "src", "KeyPulse", "KeyPulse.csproj")))
             {
                 dir = dir.Parent;
             }

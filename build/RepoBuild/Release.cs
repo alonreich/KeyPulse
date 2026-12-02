@@ -101,7 +101,7 @@ internal static class Release
         Config cfg = ctx.Config;
         Versioning.Stamp(cfg, ctx, log);
         if (cfg.ChangelogPromote && cfg.ChangelogLatest is null) Versioning.Promote(ctx.Root, cfg.Changelog, cfg.ChangelogPending, plan.Version, cfg.ChangelogFormat);
-        Versioning.Promote(ctx.Root, cfg.TechChangelog, cfg.TechChangelogPending, plan.Version);
+        Versioning.Promote(ctx.Root, cfg.TechChangelog, cfg.TechChangelogPending, plan.Version, cfg.TechChangelogFormat);
         if (cfg.NotesPromote is not null) Steps.Run([cfg.NotesPromote], ctx, log);
         var add = new List<string> { "add", "--" };
         add.AddRange(cfg.VersionFiles.Select(f => f.Path));

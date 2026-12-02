@@ -21,6 +21,7 @@ internal sealed class Config
     public string ChangelogPending { get; init; } = "Unreleased";
     public string? TechChangelog { get; init; }
     public string TechChangelogPending { get; init; } = "Unreleased";
+    public string TechChangelogFormat { get; init; } = "## v{version} ({date})";
     public required List<Step> Checks { get; init; }
     public required List<Step> Build { get; init; }
     public required List<string> Clean { get; init; }
@@ -76,6 +77,7 @@ internal sealed class Config
             ChangelogPending = Str(changelog, "pending") ?? "Unreleased",
             TechChangelog = Str(tech, "path"),
             TechChangelogPending = Str(tech, "pending") ?? "Unreleased",
+            TechChangelogFormat = Str(tech, "format") ?? "## v{version} ({date})",
             Checks = Steps(r, "checks"),
             Build = Steps(r, "build"),
             Clean = Strings(r, "clean"),
