@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+### Update Check Pointed at a Placeholder Repository (`Program.cs`, `KeyPulse.csproj`, `README.md`, `build/sentinels.txt`, `RepositorySlugTests.cs`)
+- Since the 2026-10-18 placeholder clean-up, `Program.RepositorySlug` was `"dev-user/KeyPulse"`, so `UpdateChecker` queried a repository with no releases ("No release found on GitHub for repository 'dev-user/KeyPulse'") and no installed copy could update. Every release from v2026.10.18.2011 to v2026.12.02.1629 carries it.
+- `REPOSLUG_01`: new MSBuild target `KeyPulseGenerateRepositoryInfo` reads `git remote get-url origin`, extracts `owner/repo`, and writes `obj\...\KeyPulse.RepositoryInfo.g.cs` (`BuildRepositoryInfo.Slug` const; no reflection). Override `-p:KeyPulseRepositorySlug=`. The build errors if it cannot get a valid slug. No user name is in tracked source, so the leak scan stays clean.
+- README download link made relative (`../../releases/latest/download/KeyPulse.exe`). Sentinels added for both files; `RepositorySlugTests` rejects placeholder owners.
+
 ### Docs: Versioning Statement and Remaining Past-Incident Narratives (`docs/CHANGELOG.md`, `boot-install-update.md`, `screen-brightness.md`)
 - `CHANGELOG.md` header now states calendar versions (`vyyyy.MM.dd.HHmm`, UTC) instead of claiming Semantic Versioning.
 - `boot-install-update.md` "Elevated uninstall retry" states the reason as a present-tense rule instead of a past failure.

@@ -51,5 +51,28 @@
   <ItemGroup>
     <InternalsVisibleTo Include="KeyPulse.Tests" />
   </ItemGroup>
+
+  <!-- REPOSLUG_01: the updater's GitHub "owner/repo" is NOT kept in source (no personal user name in
+       tracked files). It is read from `git remote get-url origin` at build time and compiled in as a
+       const (no reflection, NativeAOT-safe). Override with -p:KeyPulseRepositorySlug=owner/repo.
+       The build FAILS rather than ship an updater that points at the wrong repository. -->
+  <Target Name="KeyPulseGenerateRepositoryInfo" BeforeTargets="BeforeCompile;CoreCompile">
+    <Exec Condition="'$(KeyPulseRepositorySlug)' == ''" Command="git remote get-url origin" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true" StandardOutputImportance="low" IgnoreExitCode="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_KeyPulseRemoteUrl" />
+    </Exec>
+    <PropertyGroup Condition="'$(KeyPulseRepositorySlug)' == ''">
+      <KeyPulseRepositorySlug>$([System.Text.RegularExpressions.Regex]::Replace('$(_KeyPulseRemoteUrl.Trim())', '^.*github\.com[:/]+([^/]+/[^/]+?)(\.git)?/*$', '$1'))</KeyPulseRepositorySlug>
+    </PropertyGroup>
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(KeyPulseRepositorySlug)', '^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$'))" Text="REPOSLUG_01: could not get the GitHub owner/repo for the updater from 'git remote get-url origin' (got '$(_KeyPulseRemoteUrl)'). Build inside the git clone, or pass -p:KeyPulseRepositorySlug=owner/repo." />
+    <PropertyGroup>
+      <_KeyPulseRepositoryInfoFile>$(IntermediateOutputPath)KeyPulse.RepositoryInfo.g.cs</_KeyPulseRepositoryInfoFile>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(_KeyPulseRepositoryInfoFile)" Lines="// &lt;auto-generated/&gt; REPOSLUG_01: from git remote origin at build time.;namespace KeyPulse%3B;internal static class BuildRepositoryInfo { public const string Slug = &quot;$(KeyPulseRepositorySlug)&quot;%3B }" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Compile Remove="$(_KeyPulseRepositoryInfoFile)" />
+      <Compile Include="$(_KeyPulseRepositoryInfoFile)" />
+      <FileWrites Include="$(_KeyPulseRepositoryInfoFile)" />
+    </ItemGroup>
+  </Target>
 </Project>
 

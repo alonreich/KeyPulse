@@ -19,6 +19,7 @@
 - **Leak scanner `ai-sanitize.exe`**: looked up in `SANITIZE_EXE`, `developer_tools\Sanitize\`, `Compiled\`, then `..\Sanitization\Compiled\` (`LeakScan.FindScanner`). Every non-low finding blocks; accept a confirmed false alarm in `build\sanitize-allowlist.txt`.
 - **Git and GitHub state**: on `main` with a clean working tree; `main` identical to `origin/main` (push first); green CI on that exact commit (`Release.RequireGreenCi`); the tag `vyyyy.MM.dd.HHmm` unused; `gh` authenticated.
 - **Signing key**: the pinned release certificate with its private key in `Cert:\CurrentUser\My` (or `LocalMachine\My`).
+- **Git remote**: every build (dev, CI, release) runs inside the git clone with `origin` pointing at the GitHub repo; the updater's owner/repo is read from it at build time (`REPOSLUG_01`, see boot-install-update.md).
 
 ## Release flow (`build\RepoBuild\Program.cs`, `Release.cs`, `Steps.cs`, `Signing.cs`)
 1. **Preflight**: everything in Release prerequisites, including the leak scan.

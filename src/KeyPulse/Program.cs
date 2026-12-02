@@ -228,7 +228,8 @@ class Program
         }
     }
 
-    public const string RepositorySlug = "dev-user/KeyPulse";
+    /// <summary>GitHub "owner/repo" for updates; generated at build time from git remote origin (REPOSLUG_01, KeyPulse.csproj).</summary>
+    public const string RepositorySlug = BuildRepositoryInfo.Slug;
     public const string ReleasesPageUrl = "https://github.com/" + RepositorySlug + "/releases/latest";
     public const string LatestReleaseApiUrl = "https://api.github.com/repos/" + RepositorySlug + "/releases/latest";
 

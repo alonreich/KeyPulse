@@ -8,6 +8,8 @@
 DEVDATA_01=src/KeyPulse/ConfigStore.cs
 DEVDATA_01=src/KeyPulse/Program.cs
 DEVUPDATE_01=src/KeyPulse/UpdateChecker.cs
+REPOSLUG_01=src/KeyPulse/KeyPulse.csproj
+REPOSLUG_01=src/KeyPulse/Program.cs
 KeyPulse_IPC_DEV_Session_=src/KeyPulse/IpcService.cs
 
 # Single-Instance & Integrity Level Guards
