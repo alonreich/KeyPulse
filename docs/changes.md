@@ -4,6 +4,9 @@
 
 ## [Unreleased]
 
+### Publisher Name from the Git Remote Owner (`KeyPulse.csproj`, `Directory.Build.props`, `SetupWindow.cs`, `RepositorySlugTests.cs`)
+- Publisher was the placeholder "Dev User" (Company / Copyright version info, Apps & Features "Publisher"). `KeyPulseGenerateRepositoryInfo` (`REPOSLUG_01`) now also derives `KeyPulseOwner` from the remote slug, generates `BuildRepositoryInfo.Owner`, and sets `Company` / `Copyright` before `GetAssemblyAttributes`. The static values were removed from `Directory.Build.props` and `KeyPulse.csproj`, so no user name is tracked and `ai-sanitize.exe scan` reports no blocking findings. New test checks `Owner`, `FileVersionInfo.CompanyName` and `LegalCopyright`.
+
 ## [v2026.12.02.1718] - 2026-12-02
 ### Update Check Pointed at a Placeholder Repository (`Program.cs`, `KeyPulse.csproj`, `README.md`, `build/sentinels.txt`, `RepositorySlugTests.cs`)
 - Since the 2026-10-18 placeholder clean-up, `Program.RepositorySlug` was `"dev-user/KeyPulse"`, so `UpdateChecker` queried a repository with no releases ("No release found on GitHub for repository 'dev-user/KeyPulse'") and no installed copy could update. Every release from v2026.10.18.2011 to v2026.12.02.1629 carries it.

@@ -18,9 +18,7 @@
     <FileVersion>$(Version)</FileVersion>
     <InformationalVersion>$(Version)</InformationalVersion>
     <Product>KeyPulse</Product>
-    <Company>Dev User</Company>
     <AssemblyTitle>KeyPulse</AssemblyTitle>
-    <Copyright>Copyright (c) 2026 Dev User. All rights reserved.</Copyright>
     <Description>KeyPulse - High-performance Windows Hotkey Manager and Desktop Organizer</Description>
     <TargetName>KeyPulse</TargetName>
   </PropertyGroup>
@@ -52,11 +50,13 @@
     <InternalsVisibleTo Include="KeyPulse.Tests" />
   </ItemGroup>
 
-  <!-- REPOSLUG_01: the updater's GitHub "owner/repo" is NOT kept in source (no personal user name in
-       tracked files). It is read from `git remote get-url origin` at build time and compiled in as a
-       const (no reflection, NativeAOT-safe). Override with -p:KeyPulseRepositorySlug=owner/repo.
-       The build FAILS rather than ship an updater that points at the wrong repository. -->
-  <Target Name="KeyPulseGenerateRepositoryInfo" BeforeTargets="BeforeCompile;CoreCompile">
+  <!-- REPOSLUG_01: the updater's GitHub "owner/repo" and the publisher name (the owner) are NOT kept
+       in source (no personal user name in tracked files, so the leak scan stays clean). They are read
+       from `git remote get-url origin` at build time and compiled in as consts (no reflection,
+       NativeAOT-safe); Company / Copyright in the exe's version info come from the same owner.
+       Override with -p:KeyPulseRepositorySlug=owner/repo. The build FAILS rather than ship an
+       updater that points at the wrong repository. -->
+  <Target Name="KeyPulseGenerateRepositoryInfo" BeforeTargets="GetAssemblyAttributes;BeforeCompile;CoreCompile">
     <Exec Condition="'$(KeyPulseRepositorySlug)' == ''" Command="git remote get-url origin" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true" StandardOutputImportance="low" IgnoreExitCode="true">
       <Output TaskParameter="ConsoleOutput" PropertyName="_KeyPulseRemoteUrl" />
     </Exec>
@@ -66,8 +66,11 @@
     <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(KeyPulseRepositorySlug)', '^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$'))" Text="REPOSLUG_01: could not get the GitHub owner/repo for the updater from 'git remote get-url origin' (got '$(_KeyPulseRemoteUrl)'). Build inside the git clone, or pass -p:KeyPulseRepositorySlug=owner/repo." />
     <PropertyGroup>
       <_KeyPulseRepositoryInfoFile>$(IntermediateOutputPath)KeyPulse.RepositoryInfo.g.cs</_KeyPulseRepositoryInfoFile>
+      <KeyPulseOwner>$(KeyPulseRepositorySlug.Substring(0, $(KeyPulseRepositorySlug.IndexOf('/'))))</KeyPulseOwner>
+      <Company>$(KeyPulseOwner)</Company>
+      <Copyright>Copyright (c) 2026 $(KeyPulseOwner). All rights reserved.</Copyright>
     </PropertyGroup>
-    <WriteLinesToFile File="$(_KeyPulseRepositoryInfoFile)" Lines="// &lt;auto-generated/&gt; REPOSLUG_01: from git remote origin at build time.;namespace KeyPulse%3B;internal static class BuildRepositoryInfo { public const string Slug = &quot;$(KeyPulseRepositorySlug)&quot;%3B }" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <WriteLinesToFile File="$(_KeyPulseRepositoryInfoFile)" Lines="// &lt;auto-generated/&gt; REPOSLUG_01: from git remote origin at build time.;namespace KeyPulse%3B;internal static class BuildRepositoryInfo { public const string Slug = &quot;$(KeyPulseRepositorySlug)&quot;%3B public const string Owner = &quot;$(KeyPulseOwner)&quot;%3B }" Overwrite="true" WriteOnlyWhenDifferent="true" />
     <ItemGroup>
       <Compile Remove="$(_KeyPulseRepositoryInfoFile)" />
       <Compile Include="$(_KeyPulseRepositoryInfoFile)" />

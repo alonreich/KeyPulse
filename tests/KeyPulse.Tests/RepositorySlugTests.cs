@@ -20,5 +20,15 @@ namespace KeyPulse.Tests
                 "Placeholder owner: updates would look in a repository that has no releases.");
             StringAssert.Contains(Program.LatestReleaseApiUrl, "/repos/" + Program.RepositorySlug + "/releases/latest");
         }
+
+        [TestMethod]
+        public void Publisher_IsTheRepositoryOwner_InCodeAndVersionInfo()
+        {
+            Assert.AreEqual(Program.RepositorySlug.Split('/')[0], BuildRepositoryInfo.Owner);
+            Assert.AreNotEqual("Dev User", BuildRepositoryInfo.Owner);
+            var info = System.Diagnostics.FileVersionInfo.GetVersionInfo(typeof(Program).Assembly.Location);
+            Assert.AreEqual(BuildRepositoryInfo.Owner, info.CompanyName);
+            StringAssert.Contains(info.LegalCopyright, BuildRepositoryInfo.Owner);
+        }
     }
 }
