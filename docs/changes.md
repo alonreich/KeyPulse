@@ -8,6 +8,10 @@ All internal technical, architectural, and low-level engineering changes to KeyP
 
 ## [Unreleased]
 
+### RepoBuild MSVC Toolchain Fix & Release Docs Corrected (`build/RepoBuild/Cli.cs`, `docs/architecture/dev-workflow-release.md`, `boot-install-update.md`, `README.md`)
+- `Cli.EnsureMsvcToolchain` ran `cmd.exe /d /c "<VsDevCmd.bat>" ... && set` through `ProcessStartInfo.ArgumentList`, which escapes the inner quotes as `\"`; cmd.exe cannot parse that, so the VS C++ environment never loaded and every NativeAOT build without `link.exe` already on PATH stopped with "the NativeAOT C++ linker is missing". New `Cli.CaptureCmd` passes the command line verbatim (`/d /s /c "..."`). Verified: `dev_build.cmd` from a shell without `link.exe` now logs `[Toolchain] Visual Studio C++ build environment loaded` and builds. Same `Cli.cs` synced into every repo that carries `build\RepoBuild`.
+- Docs: releases no longer ship `SHA256SUMS.txt`; documented the real flow (sign -> atomic push -> draft upload -> GitHub `digest` check -> publish), where the SHA-256 is published (asset `digest` + `### SHA-256` notes section), the updater's lookup order, and retention (`keep` = 5, all assets of older releases, no beta channel).
+
 ### Sensitive Data Moved Out of the Repository (`ssl-certificate/*.ps1`, `project_structure.txt`, `docs/architecture/paths.md`, `repository-layout.md`, `boot-install-update.md`, `.gitignore`)
 - Git-ignored sensitive files no longer live in the repo folder: `ssl-certificate\KeyPulse_CodeSigning.cer` and `.git\lost-found\` (44 recovered objects, 45 MB) moved to `C:\Software_Development\Projects_Sensitive_Data\KeyPulse\` (`ssl-certificate\`, `git-lost-found\`), SHA-256 verified before the originals were removed.
 - `Create-SelfSignedCert.ps1` / `Install-Certificate.ps1` resolve `$certDir` to `<KEYPULSE_SENSITIVE_DIR or C:\Software_Development\Projects_Sensitive_Data\KeyPulse>\ssl-certificate` instead of `$PSScriptRoot`; `-ExportPfx` writes `private\` there.

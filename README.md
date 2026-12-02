@@ -29,7 +29,7 @@
 - 📂 **"Add to KeyPulse" in Explorer**: Right-click a file or folder to create a shortcut for it.
 - ♿ **Accessible UI**: Light and Dark themes with WCAG AA contrast, keyboard navigation and screen-reader names throughout.
 - 🚀 **Self-Installing Single File**: Installs into `%LOCALAPPDATA%`, registers in Programs & Features, adds Start Menu shortcuts, and runs from the tray. Starts as a normal user; an optional UAC-free admin logon task lets shortcuts reach apps that run as administrator.
-- 🧪 **Release Gates**: The full test suite, regression sentinels and a warnings-as-errors NativeAOT build must pass before a release; releases are code-signed and ship with `SHA256SUMS.txt`.
+- 🧪 **Release Gates**: The full test suite, regression sentinels and a warnings-as-errors NativeAOT build must pass before a release; releases are code-signed, and GitHub publishes each download's SHA-256 (also listed in the release notes).
 
 ## Installation
 
