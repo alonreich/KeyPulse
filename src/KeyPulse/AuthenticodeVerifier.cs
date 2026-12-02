@@ -23,7 +23,7 @@ namespace KeyPulse
     /// </summary>
     public static class AuthenticodeVerifier
     {
-        /// <summary>SHA-1 thumbprints of release signing certificates (ssl-certificate\KeyPulse_CodeSigning.cer).</summary>
+        /// <summary>SHA-1 thumbprints of release signing certificates (KeyPulse_CodeSigning.cer, stored outside the repo in Projects_Sensitive_Data\KeyPulse\ssl-certificate).</summary>
         public static readonly string[] PinnedSignerThumbprints =
         {
             "48125533A4FAFBD490D75C251AE5FB30FABA0912"

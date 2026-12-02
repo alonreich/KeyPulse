@@ -38,7 +38,7 @@
 │       ├── KeyPulse.ico     # Multi-resolution application icon
 │       ├── app.manifest     # DPI & OS manifest
 │       └── *.cs             # All application services, interop, and data models
-├── ssl-certificate/         # Authenticode code-signing scripts and certificates
+├── ssl-certificate/         # Authenticode code-signing SCRIPTS only (certificates live outside the repo, see below)
 ├── tests/                   # Automated unit and integration test suite
 │   └── KeyPulse.Tests/
 │       ├── ClipboardThreadHwndLeakTests.cs
@@ -74,3 +74,6 @@
 ├── README.md                # Project README and quickstart guide
 └── version.txt              # SemVer version stamp
 ```
+
+**Outside the repository (never inside it, not even git-ignored):** `..\Projects_Sensitive_Data\KeyPulse\` holds the project's sensitive data - `ssl-certificate\KeyPulse_CodeSigning.cer` (public signing certificate), `ssl-certificate\private\` (optional offline `.pfx` backups), and `git-lost-found\` (old `git fsck --lost-found` recoveries). Details: [`paths.md`](paths.md) > Sensitive Data.
+

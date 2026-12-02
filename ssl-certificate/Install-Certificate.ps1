@@ -6,7 +6,10 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$certDir = $PSScriptRoot
+# Certificates (public .cer and optional .pfx backups) live OUTSIDE the repo, in
+# ..\Projects_Sensitive_Data\KeyPulse\ssl-certificate (override: $env:KEYPULSE_SENSITIVE_DIR).
+$sensitiveRoot = if ($env:KEYPULSE_SENSITIVE_DIR) { $env:KEYPULSE_SENSITIVE_DIR } else { '..\Projects_Sensitive_Data\KeyPulse' }
+$certDir = Join-Path $sensitiveRoot 'ssl-certificate'
 $cerPath = Join-Path $certDir "KeyPulse_CodeSigning.cer"
 
 if (-not (Test-Path -LiteralPath $cerPath)) {

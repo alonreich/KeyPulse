@@ -26,6 +26,7 @@
 - **NEVER delete or blind-overwrite `config.json`.** Route every read/write through `ConfigStore`.
 - **NEVER use non-atomic `File.Copy(..., overwrite: true)` for configuration or state persistence.** Always route atomic file writes through `AtomicFileWriter.WriteAtomic`.
 - **The app manifest declares PerMonitorV2 DPI awareness.** Do not remove it; the UI becomes bitmap-stretched and blurry.
+- **NEVER keep sensitive data inside the repository folder, even git-ignored.** Certificates (`.cer`, `.pfx`), keys, passwords, keystores, and recovered git objects (`.git/lost-found`) live in `..\Projects_Sensitive_Data\KeyPulse\` (override: `KEYPULSE_SENSITIVE_DIR`). `.gitignore` entries for them are a safety net only. Layout and history: `docs/architecture/paths.md` > Sensitive Data.
 - **Windows Only**: Do not attempt to introduce Linux/macOS cross-platform polyfills. The app's architecture explicitly leverages Windows-only DLLs (`user32.dll`, `kernel32.dll`, `dxva2.dll`).
 
 ## 4. CRITICAL HARDWARE PROTECTION & I2C/DDC BUS GUARD RAILS (MANDATORY DISCLAIMER)
