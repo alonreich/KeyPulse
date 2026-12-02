@@ -568,7 +568,12 @@ namespace KeyPulse.Tests
             };
 
             cfg.Screens[0].IsLinkedToNext = true;
-            var group = ScreenBrightnessService.GetLinkedSlotGroup(cfg, 0);
+            // Do not depend on how many real monitors the machine has (CI runners have one):
+            // with the hardware feature off, the group is built from the configured screens.
+            List<int> group;
+            ScreenBrightnessService.ForceActiveForTesting = false;
+            try { group = ScreenBrightnessService.GetLinkedSlotGroup(cfg, 0); }
+            finally { ScreenBrightnessService.ForceActiveForTesting = null; }
             Assert.AreEqual(2, group.Count);
 
             var screensInGroup = cfg.Screens.Where(sc => group.Contains(sc.SlotIndex)).ToList();
