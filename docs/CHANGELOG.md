@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v2026.12.02.1126] - 2026-12-02
 ### Added
 - **Arrange your screens**: in the Brightness slider and Brightness settings, drag a screen's ⠿ grip onto another screen to swap them, so the order matches your desk. KeyPulse remembers it. You can also click the grip for Move left / Move right, or use the arrow keys.
 
