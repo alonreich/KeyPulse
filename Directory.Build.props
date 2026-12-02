@@ -6,8 +6,7 @@
     <InformationalVersion>$(Version)</InformationalVersion>
     <ProductVersion>$(Version)</ProductVersion>
     <Product>KeyPulse</Product>
-    <Company>Dev User</Company>
-    <Copyright>Copyright (c) 2026 Dev User. All rights reserved.</Copyright>
+    <!-- Company / Copyright are set at build time from the git remote owner (REPOSLUG_01, src/KeyPulse/KeyPulse.csproj). -->
     <Description>KeyPulse - High-performance Windows Hotkey Manager and Desktop Organizer</Description>
   </PropertyGroup>
 </Project>

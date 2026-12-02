@@ -1249,7 +1249,7 @@ namespace KeyPulse
                 key.SetValue("QuietUninstallString", $"\"{Program.ExePath}\" --uninstall");
                 key.SetValue("InstallLocation", Program.InstallDir);
                 key.SetValue("InstallDate", DateTime.Now.ToString("yyyyMMdd"));
-                key.SetValue("Publisher", "Dev User");
+                key.SetValue("Publisher", BuildRepositoryInfo.Owner);
                 key.SetValue("URLInfoAbout", "https://github.com/" + Program.RepositorySlug);
                 key.SetValue("HelpLink", "https://github.com/" + Program.RepositorySlug + "/issues");
                 key.SetValue("NoModify", 1, RegistryValueKind.DWord);
