@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v2026.12.02.1629] - 2026-12-02
 ### Fixed
 - Update checks have a working backup way to confirm a download is genuine if GitHub ever leaves out the file's checksum.
 
