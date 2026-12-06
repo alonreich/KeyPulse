@@ -139,6 +139,7 @@ public partial class App : Application
                 var focusItem = new NativeMenuItem((sbConfig.FocusModeActive ? "    ✓ " : "       ") + focusName + focusKey);
                 focusItem.Click += (s, e) => ScreenBrightnessService.ToggleFocusMode();
                 trayIcon.Menu.Items.Add(focusItem);
+                trayIcon.Menu.Items.Add(BuildGamingModeMenu());
                 trayIcon.Menu.Items.Add(new NativeMenuItemSeparator());
             }
 
@@ -186,6 +187,76 @@ public partial class App : Application
         {
             KeyPulse.Program.LogCrash("UpdateTrayQuickActions failed: " + ex);
         }
+    }
+
+    private const string Checked = "✓ ";
+    private const string Unchecked = "    ";
+
+    /// <summary>
+    /// Tray > Gaming Mode: every crosshair option. Only added while brightness control is active (the
+    /// caller's block), so it appears once the display disclaimer was accepted.
+    /// </summary>
+    internal static NativeMenuItem BuildGamingModeMenu()
+    {
+        var s = ScreenBrightnessService.GetCrosshairSettings();
+        var menu = new NativeMenu();
+
+        var toggle = new NativeMenuItem((s.Enabled ? Checked : Unchecked) + "Crosshair");
+        toggle.Click += (_, _) => ScreenBrightnessService.SetCrosshairEnabled(!s.Enabled);
+        menu.Items.Add(toggle);
+        menu.Items.Add(new NativeMenuItemSeparator());
+
+        menu.Items.Add(new NativeMenuItem("Style") { IsEnabled = false });
+        foreach (var (style, name) in GamingCrosshair.Styles)
+        {
+            var captured = style;
+            var item = new NativeMenuItem((s.Style == style ? Checked : Unchecked) + name);
+            item.Click += (_, _) => ScreenBrightnessService.SetCrosshairStyle(captured);
+            menu.Items.Add(item);
+        }
+        menu.Items.Add(new NativeMenuItemSeparator());
+
+        menu.Items.Add(new NativeMenuItem("Colour") { IsEnabled = false });
+        foreach (var (name, hex) in GamingCrosshair.Palette)
+        {
+            var captured = hex;
+            bool selected = s.Color == GamingCrosshair.ParseColor(hex);
+            var item = new NativeMenuItem((selected ? Checked : Unchecked) + name);
+            item.Click += (_, _) => ScreenBrightnessService.SetCrosshairColor(captured);
+            menu.Items.Add(item);
+        }
+        var auto = new NativeMenuItem((s.AutoContrast ? Checked : Unchecked) + "Automatic contrast");
+        auto.Click += (_, _) => ScreenBrightnessService.SetCrosshairAutoContrast(!s.AutoContrast);
+        menu.Items.Add(auto);
+        menu.Items.Add(new NativeMenuItemSeparator());
+
+        var onlyGames = new NativeMenuItem((s.OnlyInGames ? Checked : Unchecked) + "Only while a listed game is in front");
+        onlyGames.Click += (_, _) => ScreenBrightnessService.SetCrosshairOnlyInGames(!s.OnlyInGames);
+        menu.Items.Add(onlyGames);
+
+        menu.Items.Add(new NativeMenuItem("Games") { IsEnabled = false });
+        foreach (var game in s.Games)
+        {
+            var captured = game;
+            var item = new NativeMenuItem(Unchecked + "Remove " + System.IO.Path.GetFileNameWithoutExtension(game));
+            item.Click += (_, _) => ScreenBrightnessService.RemoveCrosshairGame(captured);
+            menu.Items.Add(item);
+        }
+        var candidate = GamingCrosshairOverlay.LastGameCandidate;
+        if (candidate != null && !GamingCrosshair.IsListedGame(candidate, s.Games))
+        {
+            var add = new NativeMenuItem(Unchecked + "Add " + System.IO.Path.GetFileNameWithoutExtension(candidate));
+            add.Click += (_, _) => ScreenBrightnessService.AddCrosshairGame(candidate);
+            menu.Items.Add(add);
+        }
+        else if (s.Games.Count == 0)
+        {
+            menu.Items.Add(new NativeMenuItem(Unchecked + "Open a game, then come back here to add it") { IsEnabled = false });
+        }
+        menu.Items.Add(new NativeMenuItemSeparator());
+        menu.Items.Add(new NativeMenuItem("Games must run in borderless or windowed mode") { IsEnabled = false });
+
+        return new NativeMenuItem("Gaming Mode") { Menu = menu };
     }
 
     public static void ExecuteQuickAction(HotkeyEntry entry)
@@ -372,6 +443,8 @@ public partial class App : Application
                 }
 
                 DesktopOrganizerService.EnsureAutoSnapshotScheduler();
+                GamingCrosshairOverlay.CandidateChanged += () => UpdateTrayQuickActions(null);
+                GamingCrosshairOverlay.Start();
                 _ = DesktopOrganizerService.LogDesktopShellHealthAsync();
                 _ = System.Threading.Tasks.Task.Run(async () =>
                 {

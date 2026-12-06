@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+### Gaming Mode Crosshair (`GamingCrosshair.cs`, `GamingCrosshairOverlay.cs`, `ScreenBrightnessService.Crosshair.cs`, `App.axaml.cs`, `Models.cs`, `ScreenBrightnessService.cs`, `GamingCrosshairTests.cs`)
+- New tray > Gaming Mode submenu (only while brightness control is active): crosshair on/off, 6 styles (classic cross, dot, cross and dot, circle and dot, diagonal X and dot, corner brackets), 6 colours, automatic contrast, "only while a listed game is in front", add/remove games.
+- `GamingCrosshair`: pure pixel renderer (1 px lines and dots, 1 px outline, whole-pixel DPI scale), dominant-colour sampling and hysteresis contrast picker, game / visibility rules. `GamingCrosshairOverlay`: click-through layered topmost window, 250 ms UI-thread timer, foreground-program detection with limited query rights, GDI sampling for automatic contrast. No injection, hooks or game memory access.
+- New `ScreenBrightnessConfig` fields (`CrosshairEnabled`, `CrosshairStyle`, `CrosshairColor`, `CrosshairAutoContrast`, `CrosshairOnlyInGames`, `CrosshairGames`), cloned in `CloneConfig`; defaults: off, `DiagonalXDot`, green, automatic contrast off.
+
 ### Window Popped Up at Sign-In; Tray Left-Click Choice (`Program.cs`, `MainWindow.axaml.cs`, `App.axaml(.cs)`, `MainWindow.Settings.cs`, `Models.cs`, `ScreenBrightnessService.cs`)
 - A second launch always signalled the running copy to show its window, including `--hidden` startup launches (two startup entries, or a startup entry plus another start, racing at sign-in). New `Program.ShouldSignalExistingInstance`: a `--hidden` launch without `--add-target` exits quietly.
 - A `--hidden` `MainWindow` was shown once by the desktop lifetime before `MainWindow_Opened` hid it (visible flash, focus taken). It now starts with `Opacity = 0` / `ShowActivated = false`; `BringToFront()` restores both.

@@ -860,6 +860,18 @@ namespace KeyPulse
         /// then stays in the right-click menu). Only honoured while the feature is active.
         /// </summary>
         public bool TrayLeftClickOpensBrightness { get; set; } = false;
+        /// <summary>Gaming Mode: on-screen crosshair (tray > Gaming Mode). Only shown while the feature is active.</summary>
+        public bool CrosshairEnabled { get; set; } = false;
+        /// <summary>One of <see cref="CrosshairStyle"/> by name; unknown values fall back to the default style.</summary>
+        public string CrosshairStyle { get; set; } = GamingCrosshair.DefaultStyle.ToString();
+        /// <summary>Core colour as #RRGGBB.</summary>
+        public string CrosshairColor { get; set; } = GamingCrosshair.DefaultColor;
+        /// <summary>Pick the core colour that stands out against the screen centre (reads a small area of the screen).</summary>
+        public bool CrosshairAutoContrast { get; set; } = false;
+        /// <summary>Show the crosshair only while one of <see cref="CrosshairGames"/> is the foreground window.</summary>
+        public bool CrosshairOnlyInGames { get; set; } = false;
+        /// <summary>Game program file names (for example FortniteClient-Win64-Shipping.exe).</summary>
+        public List<string> CrosshairGames { get; set; } = new();
         /// <summary>Focus Mode key; defaults for existing configs too (empty = no key).</summary>
         public string FocusModeHotkey { get; set; } = ScreenBrightnessService.DefaultFocusModeHotkey;
         public string FocusModeName { get; set; } = ScreenBrightnessService.DefaultFocusModeName;
