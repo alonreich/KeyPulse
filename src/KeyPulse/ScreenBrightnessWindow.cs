@@ -473,6 +473,9 @@ namespace KeyPulse
                 _isUserDraggingMaster = true;
                 // Focus Mode: linked screens snap to the main screen before the drag baselines are read.
                 ScreenBrightnessService.PrepareForMainScreenAdjustment();
+                // After sleep / sign-in the stored virtual levels can be stale or all past a limit, which
+                // made the master slider do nothing until a single-screen slider re-anchored them.
+                ScreenBrightnessService.NormalizeVirtualBaselines();
                 var states = ScreenBrightnessService.GetImmediateCachedStates();
                 var activeScreens = states.Where(s => s.IsConnected).OrderBy(s => s.SlotIndex).ToList();
                 if (activeScreens.Count == 0 && states.Count > 0)
@@ -485,8 +488,8 @@ namespace KeyPulse
                     var sc = cfg.Screens.FirstOrDefault(x => x.SlotIndex == s.SlotIndex);
                     int vb = sc?.VirtualBrightness ?? s.Brightness;
                     int vc = sc?.VirtualContrast ?? s.Contrast;
-                    if (vb == 0 && s.Brightness > 0) vb = s.Brightness;
-                    if (vc == 0 && s.Contrast > 0) vc = s.Contrast;
+                    if (Math.Clamp(vb, 0, 100) != s.Brightness) vb = s.Brightness;
+                    if (Math.Clamp(vc, 0, 100) != s.Contrast) vc = s.Contrast;
                     return (s.SlotIndex, s.Brightness, s.Contrast, s.LockRatio, vb, vc);
                 }).ToList();
                 _masterDragStartValue = _masterSlider.Value;

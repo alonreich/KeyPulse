@@ -7,6 +7,12 @@ and versions are calendar-based: `vyyyy.MM.dd.HHmm` (UTC build time).
 > **AI Agent Directive:** user-facing impact only, in plain English, under ## [Unreleased]. Technical detail goes to [changes.md](changes.md). Rules: [index.md](index.md) > Global directives.
 
 ## [Unreleased]
+### Fixed
+- After waking the PC from sleep, or the first sign-in after a restart, the brightness keys (Ctrl+Alt+Plus / Minus) and the "All screens" slider respond right away again. Before, they often did nothing until you dragged a single screen's slider.
+- If KeyPulse cannot save your settings (for example because another program has the file locked), it now tells you, keeps your changes and keeps trying, instead of failing silently.
+- A damaged settings or desktop layout file keeps KeyPulse in safe read-only mode after a restart too, with the explanation, instead of opening with an empty list.
+- If a restore fails and KeyPulse rolls back, your browser choice, update settings and window size are kept too.
+- A damaged backup file can no longer freeze the unlock dialog for minutes. Old settings copies with an empty shortcut row import correctly instead of showing a generic error.
 
 ## [v2026.12.02.2025] - 2026-12-02
 ### Fixed

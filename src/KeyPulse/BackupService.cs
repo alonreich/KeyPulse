@@ -68,6 +68,13 @@ namespace KeyPulse
         /// </summary>
         public const int DefaultKdfIterations = 300_000;
 
+        /// <summary>
+        /// QA #5: upper bound on the work factor read from a backup file. The value comes from an
+        /// untrusted file; without a bound a damaged or crafted number made the unlock run for minutes
+        /// per attempt with no way to cancel. 33x the default leaves room for future increases.
+        /// </summary>
+        public const int MaxKdfIterations = 10_000_000;
+
         private static readonly byte[] AssociatedData = Encoding.UTF8.GetBytes("KeyPulseBackup.v2");
 
         /// <summary>
@@ -319,6 +326,19 @@ namespace KeyPulse
         /// </summary>
         public static BackupInspection Inspect(string path)
         {
+            try
+            {
+                return InspectCore(path);
+            }
+            catch (Exception ex)
+            {
+                // QA #6: the "never throws" contract holds even for shapes nobody anticipated.
+                return Failure("That file could not be checked (" + ex.Message + ").");
+            }
+        }
+
+        private static BackupInspection InspectCore(string path)
+        {
             string text;
             try
             {
@@ -413,6 +433,11 @@ namespace KeyPulse
                     return Failure("That backup says it is password protected but is missing the values needed to unlock it.");
                 }
 
+                if (envelope.KdfIterations > MaxKdfIterations)
+                {
+                    return Failure($"That backup is damaged or was altered: its password strength setting ({envelope.KdfIterations:N0}) is far outside what KeyPulse writes. Nothing was restored.");
+                }
+
                 return new BackupInspection
                 {
                     Ok = true,
@@ -458,6 +483,9 @@ namespace KeyPulse
                 return Failure("That looks like an old KeyPulse settings file but contains no shortcuts.");
             }
 
+            // QA #6: an empty (null) row in an old settings copy is skipped and reported, never
+            // dereferenced (that threw out of Inspect and hid the reason behind "Import failed").
+            var emptyRows = config.Hotkeys.RemoveAll(h => h == null);
             var unreadable = config.Hotkeys.Count(h => h.TargetUnreadable);
 
             var payload = new BackupPayload
@@ -516,6 +544,10 @@ namespace KeyPulse
             var note = unreadable > 0
                 ? $" {unreadable} of them could not be decrypted and will need their target entering again."
                 : string.Empty;
+            if (emptyRows > 0)
+            {
+                note += $" {emptyRows} empty entr{(emptyRows == 1 ? "y was" : "ies were")} skipped.";
+            }
 
             return new BackupInspection
             {
@@ -570,6 +602,11 @@ namespace KeyPulse
             if (nonce.Length != NonceBytes || tag.Length != TagBytes || salt.Length < 8)
             {
                 return new BackupOpenResult { Ok = false, Error = "That backup is damaged (its encryption values are the wrong size)." };
+            }
+
+            if (envelope.KdfIterations < 1000 || envelope.KdfIterations > MaxKdfIterations)
+            {
+                return new BackupOpenResult { Ok = false, Error = "That backup is damaged (its password strength setting is out of range)." };
             }
 
             var plain = new byte[cipher.Length];

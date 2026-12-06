@@ -148,6 +148,20 @@ namespace KeyPulse
                         }
                     }
 
+                    // QA #2: a damaged layout file renamed aside on an earlier start keeps the
+                    // protective read-only mode until the user deals with it.
+                    var unresolved = FindUnresolvedQuarantine();
+                    if (unresolved != null)
+                    {
+                        return new DesktopOrganizerLoadResult
+                        {
+                            Status = DesktopOrganizerLoadStatus.Corrupt,
+                            ErrorMessage = $"The saved layouts file was damaged on an earlier start and kept as {unresolved}. "
+                                           + "Saving is paused so nothing is lost. Restore a backup, or move that file out of the folder to start with no saved layouts.",
+                            Config = new DesktopOrganizerConfig()
+                        };
+                    }
+
                     return new DesktopOrganizerLoadResult
                     {
                         Status = DesktopOrganizerLoadStatus.NotFound,
@@ -357,6 +371,26 @@ namespace KeyPulse
             {
                 error = ex.Message;
                 return false;
+            }
+        }
+
+        internal static string? FindUnresolvedQuarantine()
+        {
+            try
+            {
+                if (!Directory.Exists(ConfigStore.ConfigDirectory)) return null;
+                string? newest = null;
+                var newestTime = DateTime.MinValue;
+                foreach (var file in Directory.EnumerateFiles(ConfigStore.ConfigDirectory, "desktop_organizer.damaged-*.json"))
+                {
+                    var t = File.GetLastWriteTimeUtc(file);
+                    if (newest == null || t > newestTime) { newest = file; newestTime = t; }
+                }
+                return newest;
+            }
+            catch
+            {
+                return null;
             }
         }
 

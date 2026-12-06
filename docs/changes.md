@@ -4,6 +4,21 @@
 
 ## [Unreleased]
 
+### QA Audit Fixes: Save Failures, Damaged-File Lock, Restore Rollback, Untrusted Backups (`ConfigStore.cs`, `DesktopOrganizerService.cs`, `MainWindow.axaml.cs`, `MainWindow.Settings.cs`, `BackupService.cs`, `tests/*`)
+- QA #1: `BackgroundSaveFailed` had no subscriber, so failed saves were only logged. `MainWindow` now subscribes to it and to the new `ConfigStore.BackgroundSaveRecovered` and shows one notice per failure streak; the exit `Flush()` logs on failure.
+- QA #4: `Save()` nulled `_pendingJson` before writing and `Flush()` cleared it on failure, so a failed snapshot was lost. Pending is now cleared only after a successful write of that sequence; a failed background drain schedules a one-shot retry (`BackgroundRetryDelayMs`, 10 s).
+- QA #2: with a damaged file quarantined and no LKG, the next launch saw "no file" and started blank and editable. `ConfigStore.FindUnresolvedQuarantine` / `DesktopOrganizerService.FindUnresolvedQuarantine` keep the session read-only and explained while a `*.damaged-*.json` is unresolved. Restore lifts the lock and restores it if the restore rolls back.
+- QA #3: `MainWindow.CloneConfig` (restore rollback snapshot) dropped `SchemaVersion`, `AutoCheckForUpdates`, `UpdateChannel`, `SkippedUpdateVersion`, `ExtensionData`, `PreferredBrowser`, `SettingsWindowState`; all are copied now.
+- QA #5: `KdfIterations` came unchecked from the backup file (int.MaxValue = about 3 min per unlock attempt, no cancel). New `BackupService.MaxKdfIterations` (10,000,000) is enforced in `Inspect` and `Open`.
+- QA #6: a `null` row in a legacy settings copy made `Inspect` throw `NullReferenceException`. Null rows are dropped and counted; `Inspect` wraps `InspectCore` so it never throws.
+- Tests: `ConfigSaveFailureTests`, `DamagedSettingsRelaunchTests`, `RestoreRollbackTests`, `BackupUntrustedFileTests`, `AtomicWriteChaosTests`; `KnownDefectAttribute` (expected-failure marker); `tests/run-tests.ps1` writes one log per test file to `logs\` (git-ignored); `tests/README.md`.
+
+### Brightness Hotkeys / Master Slider Dead After Wake or Sign-In (`ScreenBrightnessService.cs`, `ScreenBrightnessWindow.cs`, `ScreenBrightnessOverlayWindow.cs`, `ScreenBrightnessMasterDeadZoneTests.cs`)
+- Master moves (`RequestMasterLevelChange`, used by Ctrl+Alt+Plus/Minus in linked mode, and the master slider) start from `VirtualBrightness/Contrast`. Those could be stale (the DDC live read after wake updated `LastBrightness` only) or all past the same limit, so every step clamped to the current level and the write was skipped as unchanged. Only a single-screen drag (`ReanchorAllScreens`) recovered it.
+- New `NormalizeVirtualBaselinesLocked`: re-anchors a screen whose virtual level does not clamp to its real level, and shifts a fully saturated set (gaps kept) back onto the limit. It is called by `RequestMasterLevelChange` (which drops its old `Virtual == 0` heuristic) and, through the public `NormalizeVirtualBaselines()`, by both master-slider pointer-down handlers. Their baseline fallback now re-anchors when `clamp(virtual) != brightness` instead of only when `virtual == 0`.
+- The live-read write-back re-anchors the virtual level when the monitor reports a level it no longer matches.
+- No change to the write path or the DDC guard rails.
+
 ## [v2026.12.02.2025] - 2026-12-02
 ### Publisher Name from the Git Remote Owner (`KeyPulse.csproj`, `Directory.Build.props`, `SetupWindow.cs`, `RepositorySlugTests.cs`)
 - Publisher was the placeholder "Dev User" (Company / Copyright version info, Apps & Features "Publisher"). `KeyPulseGenerateRepositoryInfo` (`REPOSLUG_01`) now also derives `KeyPulseOwner` from the remote slug, generates `BuildRepositoryInfo.Owner`, and sets `Company` / `Copyright` before `GetAssemblyAttributes`. The static values were removed from `Directory.Build.props` and `KeyPulse.csproj`, so no user name is tracked and `ai-sanitize.exe scan` reports no blocking findings. New test checks `Owner`, `FileVersionInfo.CompanyName` and `LegalCopyright`.

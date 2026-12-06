@@ -103,8 +103,17 @@ namespace KeyPulse
         private static long _lastWrittenSeq;
         private static int _drainScheduled;
 
-        /// <summary>Raised on the writer thread when a queued save fails.</summary>
+        /// <summary>Raised on the writer thread when a queued save fails. The main window shows it (QA #1).</summary>
         public static event Action<string>? BackgroundSaveFailed;
+
+        /// <summary>Raised on the writer thread when a save succeeds after an earlier background failure.</summary>
+        public static event Action? BackgroundSaveRecovered;
+
+        private static int _backgroundFailureActive;
+        private static Timer? _retryTimer;
+
+        /// <summary>Delay before a failed background save is retried on its own (QA #4).</summary>
+        internal static int BackgroundRetryDelayMs = 10_000;
 
         /// <summary>
         /// Audit #5: the live in-memory owner of AppConfig (the main window). When one is registered,
@@ -166,6 +175,21 @@ namespace KeyPulse
                             }
                         }
                         catch { }
+                    }
+
+                    // QA #2: a missing config.json is a first run ONLY when no damaged copy is waiting
+                    // to be resolved. Otherwise the read-only lock and the warning from the launch
+                    // that renamed it aside would silently disappear on the next start.
+                    var unresolved = FindUnresolvedQuarantine();
+                    if (unresolved != null)
+                    {
+                        quarantinePath = unresolved;
+                        loadError = "Your KeyPulse settings file was damaged on an earlier start and could not be recovered "
+                                    + "automatically, so KeyPulse is still in read-only mode to prevent data loss. "
+                                    + "To get your shortcuts back, restore a backup (Settings > Backup & Updates) or rename a "
+                                    + "config.backup-*.json in the same folder to config.json. To start with an empty list "
+                                    + "instead, move the damaged file out of the folder and restart KeyPulse.";
+                        return new AppConfig { IsReadOnlySession = true };
                     }
                     return new AppConfig();
                 }
@@ -245,10 +269,20 @@ namespace KeyPulse
             lock (PendingLock)
             {
                 seq = ++_nextSeq;
-                _pendingJson = null;
             }
 
-            return WriteSerialized(json, config.Hotkeys != null && config.Hotkeys.Count > 0, seq, out error);
+            // QA #4: an older queued snapshot is superseded only once this newer one is on disk; if
+            // this write fails, the queued snapshot stays and is still retried.
+            var ok = WriteSerialized(json, config.Hotkeys != null && config.Hotkeys.Count > 0, seq, out error);
+            if (ok)
+            {
+                lock (PendingLock)
+                {
+                    if (_pendingJson != null && _pendingSeq < seq) _pendingJson = null;
+                }
+                NoteBackgroundRecovered();
+            }
+            return ok;
         }
 
         /// <summary>
@@ -309,12 +343,38 @@ namespace KeyPulse
                 if (json == null) return true;
 
                 var ok = WriteSerialized(json, hasHotkeys, seq, out error);
+                // QA #4: a snapshot that did not reach the disk stays queued (documented contract):
+                // Load() keeps returning it and the next Flush / retry writes it.
+                if (!ok) return false;
                 lock (PendingLock)
                 {
                     if (_pendingSeq == seq) _pendingJson = null;
                 }
-                if (!ok) return false;
+                NoteBackgroundRecovered();
             }
+        }
+
+        private static void NoteBackgroundRecovered()
+        {
+            if (Interlocked.Exchange(ref _backgroundFailureActive, 0) == 1)
+            {
+                try { BackgroundSaveRecovered?.Invoke(); } catch { }
+            }
+        }
+
+        /// <summary>QA #4: a failed background write is retried on its own after a short delay.</summary>
+        private static void ScheduleBackgroundRetry()
+        {
+            var timer = new Timer(_ =>
+            {
+                bool stillPending;
+                lock (PendingLock) stillPending = _pendingJson != null;
+                if (stillPending && Interlocked.Exchange(ref _drainScheduled, 1) == 0)
+                {
+                    DrainPending();
+                }
+            }, null, BackgroundRetryDelayMs, Timeout.Infinite);
+            Interlocked.Exchange(ref _retryTimer, timer)?.Dispose();
         }
 
         public static void Flush() => Flush(out _);
@@ -327,8 +387,10 @@ namespace KeyPulse
                 {
                     // The snapshot stays queued: the next QueueSave, or Flush on exit, retries it.
                     Program.LogCrash("Could not save configuration (background): " + error);
+                    Interlocked.Exchange(ref _backgroundFailureActive, 1);
                     try { BackgroundSaveFailed?.Invoke(error); } catch { }
                     Interlocked.Exchange(ref _drainScheduled, 0);
+                    ScheduleBackgroundRetry();
                     return;
                 }
 
@@ -705,6 +767,27 @@ namespace KeyPulse
                     Program.LogDebug("Could not write a pre-wipe safety copy: " + ex.Message);
                     return null;
                 }
+            }
+        }
+
+        /// <summary>Newest config.damaged-*.json still in the folder (the user has not dealt with it yet), or null.</summary>
+        internal static string? FindUnresolvedQuarantine()
+        {
+            try
+            {
+                if (!Directory.Exists(ConfigDirectory)) return null;
+                string? newest = null;
+                var newestTime = DateTime.MinValue;
+                foreach (var file in Directory.EnumerateFiles(ConfigDirectory, "config.damaged-*.json"))
+                {
+                    var t = File.GetLastWriteTimeUtc(file);
+                    if (newest == null || t > newestTime) { newest = file; newestTime = t; }
+                }
+                return newest;
+            }
+            catch
+            {
+                return null;
             }
         }
 

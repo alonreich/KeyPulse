@@ -1717,6 +1717,15 @@ namespace KeyPulse
                     statusTxt.Text = "Restoring... please wait.";
                     statusTxt.Foreground = AppBrush("AppWarningBrush");
 
+                    // QA #2: a restore is the user's chosen way out of the damaged-file read-only lock.
+                    // Lift it only when the damaged file has already been renamed aside (no config.json
+                    // to overwrite); an unreadable file that is still in place stays protected.
+                    var wasReadOnly = _currentConfig.IsReadOnlySession;
+                    if (_currentConfig.IsReadOnlySession && !System.IO.File.Exists(ConfigStore.ConfigPath))
+                    {
+                        _currentConfig.IsReadOnlySession = false;
+                    }
+
                     var rollbackPaths = ConfigStore.SaveAllRollbackCopies("before-restore");
                     var rollbackPath = rollbackPaths.FirstOrDefault();
                     var previousConfig = CloneConfig(_currentConfig);
@@ -1772,6 +1781,7 @@ namespace KeyPulse
                         try
                         {
                             RestoreConfigSnapshot(previousConfig);
+                            if (wasReadOnly) _currentConfig.IsReadOnlySession = true;
                             ApplyShortcutColumnResources();
                             SyncAllSettingsControls();
                             SaveConfig();

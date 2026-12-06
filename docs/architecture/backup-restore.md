@@ -13,8 +13,9 @@ is, proved it is undamaged, and been read end to end.** Nothing is touched befor
   as encrypted BEFORE anyone is asked for a passphrase.
 - **Encryption at rest (optional, offered on every export)**: AES-256-GCM, key from
   PBKDF2-SHA256 with a random 16-byte salt and 300,000 iterations, 12-byte nonce, 16-byte tag,
-  AAD `"KeyPulseBackup.v2"`. Both the derivation and the write run on a background thread. There is
+  AAD `"KeyPulseBackup.v2"`. The iteration count is read from the file, so `Inspect` refuses any value above `BackupService.MaxKdfIterations` (10,000,000) as damaged before the unlock dialog runs PBKDF2, and `Open` re-checks it. Both the derivation and the write run on a background thread. There is
   no recovery path for a forgotten passphrase and the UI says so.
+- **`Inspect` never throws**: any unexpected exception becomes a failed inspection with a reason. Old-format settings copies drop empty (`null`) shortcut rows and say how many were skipped.
 - **Integrity**: `PayloadSha256` is checked BEFORE the payload is parsed, so a bit-flip or a
   truncation can never reach the shortcut list. `Write` also reads the finished file back and
   re-decrypts it - a backup that cannot be read again is not a backup.

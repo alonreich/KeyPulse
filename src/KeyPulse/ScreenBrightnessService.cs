@@ -1570,6 +1570,19 @@ namespace KeyPulse
                             slotCfg.LastContrast = res.Contrast;
                             updated = true;
                         }
+                        // The monitor reported a level its virtual (master) level no longer matches, e.g.
+                        // after sleep or sign-in: re-anchor, or the next master move starts from the old
+                        // value and can land in a dead zone where nothing visibly changes.
+                        if (Math.Clamp(slotCfg.VirtualBrightness, 0, 100) != slotCfg.LastBrightness)
+                        {
+                            slotCfg.VirtualBrightness = slotCfg.LastBrightness;
+                            updated = true;
+                        }
+                        if (Math.Clamp(slotCfg.VirtualContrast, 0, 100) != slotCfg.LastContrast)
+                        {
+                            slotCfg.VirtualContrast = slotCfg.LastContrast;
+                            updated = true;
+                        }
                         if (!string.IsNullOrWhiteSpace(res.ModelName) && slotCfg.ModelName != res.ModelName)
                         {
                             slotCfg.ModelName = res.ModelName;
@@ -2527,6 +2540,71 @@ namespace KeyPulse
             }
         }
 
+        /// <summary>
+        /// Brings the virtual (beyond 0..100) master levels of the connected screens back in line with
+        /// their real levels before a master move (Ctrl+Alt+Plus/Minus, master slider). Two rules:
+        /// <list type="number">
+        /// <item>Stale: a screen whose virtual level does not clamp to its real level (the hardware was
+        /// read back after sleep / sign-in, or the level was changed elsewhere) is re-anchored to the
+        /// real level.</item>
+        /// <item>Saturated: when every screen sits past the same limit (all at 0 or all at 100), the
+        /// whole set is shifted, gaps kept, until the nearest one is back on the limit, so the next move
+        /// in the other direction changes at least one screen immediately.</item>
+        /// </list>
+        /// Gaps that are still partly visible (one screen at the limit, another not) are left alone, so the
+        /// differential-preserving master behaviour is unchanged. Returns true when anything changed.
+        /// Caller holds <see cref="ConfigLock"/>.
+        /// </summary>
+        internal static bool NormalizeVirtualBaselinesLocked(ScreenBrightnessConfig cfg, IReadOnlyCollection<int> connectedSlots)
+        {
+            var screens = cfg.Screens.Where(s => s != null && connectedSlots.Contains(s.SlotIndex)).ToList();
+            if (screens.Count == 0) return false;
+            bool changed = false;
+
+            foreach (var s in screens)
+            {
+                int vb = Math.Clamp(s.VirtualBrightness, -100, 200);
+                if (Math.Clamp(vb, 0, 100) != s.LastBrightness) vb = s.LastBrightness;
+                int vc = Math.Clamp(s.VirtualContrast, -100, 200);
+                if (Math.Clamp(vc, 0, 100) != s.LastContrast) vc = s.LastContrast;
+                if (vb != s.VirtualBrightness || vc != s.VirtualContrast)
+                {
+                    s.VirtualBrightness = vb;
+                    s.VirtualContrast = vc;
+                    changed = true;
+                }
+            }
+
+            changed |= ShiftSaturatedIntoRange(screens, s => s.VirtualBrightness, (s, v) => s.VirtualBrightness = v);
+            changed |= ShiftSaturatedIntoRange(screens, s => s.VirtualContrast, (s, v) => s.VirtualContrast = v);
+            return changed;
+        }
+
+        private static bool ShiftSaturatedIntoRange(List<ScreenHardwareSetting> screens, Func<ScreenHardwareSetting, int> get, Action<ScreenHardwareSetting, int> set)
+        {
+            int max = screens.Max(get);
+            int min = screens.Min(get);
+            int shift = max < 0 ? -max : (min > 100 ? 100 - min : 0);
+            if (shift == 0) return false;
+            foreach (var s in screens) set(s, Math.Clamp(get(s) + shift, -100, 200));
+            return true;
+        }
+
+        /// <summary>
+        /// Public entry for the master slider: run <see cref="NormalizeVirtualBaselinesLocked"/> on the
+        /// live config before the drag baselines are read.
+        /// </summary>
+        public static void NormalizeVirtualBaselines()
+        {
+            var connectedSlots = GetConnectedSlotIndices();
+            if (connectedSlots.Count == 0) return;
+            lock (ConfigLock)
+            {
+                var cfg = GetLiveConfigLocked();
+                if (NormalizeVirtualBaselinesLocked(cfg, connectedSlots)) SaveConfigInternal(cfg);
+            }
+        }
+
         public static void RequestMasterLevelChange(int deltaBrightness)
         {
             var connectedSlots = GetConnectedSlotIndices();
@@ -2536,20 +2614,14 @@ namespace KeyPulse
             {
                 var cfg = GetLiveConfigLocked();
                 CollapseLinkedFocusLocked(cfg);
+                // A stale or fully-saturated virtual level makes the press land inside a dead zone
+                // (every screen clamps to the level it already has), so nothing visibly happens.
+                NormalizeVirtualBaselinesLocked(cfg, connectedSlots);
                 foreach (var slot in connectedSlots)
                 {
                     var screen = cfg.Screens.FirstOrDefault(s => s.SlotIndex == slot);
                     if (screen != null)
                     {
-                        if (screen.VirtualBrightness == 0 && screen.LastBrightness > 0)
-                        {
-                            screen.VirtualBrightness = screen.LastBrightness;
-                        }
-                        if (screen.VirtualContrast == 0 && screen.LastContrast > 0)
-                        {
-                            screen.VirtualContrast = screen.LastContrast;
-                        }
-
                         int newVirtualB = Math.Clamp(screen.VirtualBrightness + deltaBrightness, -100, 200);
                         screen.VirtualBrightness = newVirtualB;
 

@@ -160,6 +160,8 @@ namespace KeyPulse
             InputSimulator.TypingFinished += OnTypingFinished;
 
             CryptoHelper.ProtectionFailed += OnTargetProtectionFailed;
+            ConfigStore.BackgroundSaveFailed += OnBackgroundSaveFailed;
+            ConfigStore.BackgroundSaveRecovered += OnBackgroundSaveRecovered;
 
             var firstRun = !File.Exists(ConfigPath);
             LoadConfig();
@@ -853,8 +855,19 @@ namespace KeyPulse
 
         private static AppConfig CloneConfig(AppConfig source)
         {
+            // QA #3: this snapshot is what a failed restore rolls back to and then SAVES, so it must
+            // carry every persisted AppConfig property (RestoreRollbackTests enumerates them).
             return new AppConfig
             {
+                SchemaVersion = source.SchemaVersion,
+                AutoCheckForUpdates = source.AutoCheckForUpdates,
+                UpdateChannel = source.UpdateChannel,
+                SkippedUpdateVersion = source.SkippedUpdateVersion,
+                ExtensionData = source.ExtensionData == null
+                    ? null
+                    : new Dictionary<string, System.Text.Json.JsonElement>(source.ExtensionData),
+                PreferredBrowser = source.PreferredBrowser,
+                SettingsWindowState = source.SettingsWindowState,
                 Hotkeys = source.Hotkeys?.Select(CloneHotkeyEntry).ToList() ?? new List<HotkeyEntry>(),
                 MainWindowX = source.MainWindowX,
                 MainWindowY = source.MainWindowY,
@@ -4283,6 +4296,31 @@ namespace KeyPulse
             }
         }
 
+        private int _saveFailureNoticeShown;
+
+        /// <summary>
+        /// QA #1: a settings save that cannot reach the disk (file locked by another program, folder
+        /// read-only, disk full) used to fail with only a log line. Tell the user once per failure
+        /// streak; ConfigStore keeps the change queued and retries it on its own.
+        /// </summary>
+        private void OnBackgroundSaveFailed(string reason)
+        {
+            if (System.Threading.Interlocked.Exchange(ref _saveFailureNoticeShown, 1) == 1) return;
+            var cleanReason = string.IsNullOrWhiteSpace(reason) ? "unknown error" : reason.Trim();
+            ShowActionMessage("KeyPulse settings problem",
+                "Your latest changes could not be saved",
+                "KeyPulse could not write its settings file (" + cleanReason + ").\n\n"
+                + "Your changes are kept in memory and KeyPulse keeps retrying. Common causes: another program "
+                + "(antivirus, a sync tool or an editor) has the file open, the settings folder is read-only, or the "
+                + "disk is full.\n\nSettings folder: " + ConfigStore.ConfigDirectory, true);
+        }
+
+        private void OnBackgroundSaveRecovered()
+        {
+            System.Threading.Interlocked.Exchange(ref _saveFailureNoticeShown, 0);
+            Program.LogDebug("Settings save recovered after an earlier failure.");
+        }
+
         /// <summary>ISSUE_10: the first time Windows cannot protect a target, say so plainly.</summary>
         private void OnTargetProtectionFailed(string reason)
         {
@@ -4327,7 +4365,10 @@ namespace KeyPulse
                 || e.CloseReason == WindowCloseReason.ApplicationShutdown
                 || e.CloseReason == WindowCloseReason.OSShutdown)
             {
-                ConfigStore.Flush();
+                if (!ConfigStore.Flush(out var flushError))
+                {
+                    Program.LogCrash("Settings could not be saved on exit: " + flushError);
+                }
                 return;
             }
 
@@ -4397,6 +4438,8 @@ namespace KeyPulse
             InputSimulator.TypingFinished -= OnTypingFinished;
 
             CryptoHelper.ProtectionFailed -= OnTargetProtectionFailed;
+            ConfigStore.BackgroundSaveFailed -= OnBackgroundSaveFailed;
+            ConfigStore.BackgroundSaveRecovered -= OnBackgroundSaveRecovered;
 
             StopActionNoticeTimer();
 
