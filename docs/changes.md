@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### Window Popped Up at Sign-In; Tray Left-Click Choice (`Program.cs`, `MainWindow.axaml.cs`, `App.axaml(.cs)`, `MainWindow.Settings.cs`, `Models.cs`, `ScreenBrightnessService.cs`)
+- A second launch always signalled the running copy to show its window, including `--hidden` startup launches (two startup entries, or a startup entry plus another start, racing at sign-in). New `Program.ShouldSignalExistingInstance`: a `--hidden` launch without `--add-target` exits quietly.
+- A `--hidden` `MainWindow` was shown once by the desktop lifetime before `MainWindow_Opened` hid it (visible flash, focus taken). It now starts with `Opacity = 0` / `ShowActivated = false`; `BringToFront()` restores both.
+- New `ScreenBrightnessConfig.TrayLeftClickOpensBrightness` (default off, cloned in `CloneConfig`, included in backups with the brightness config) and `ScreenBrightnessService.ShouldTrayLeftClickOpenBrightness()` (requires `IsFeatureActive`). The tray icon's `Clicked` now goes to `App.TrayIcon_LeftClicked`. The Settings > Brightness checkbox lives in the panel shown only while the feature is active. Tray item "Open KeyPulse" renamed "Custom Shortcut Keys".
+- Tests: `StartupBackgroundLaunchTests`, `TrayLeftClickActionTests`.
+
 ### QA Audit Fixes: Save Failures, Damaged-File Lock, Restore Rollback, Untrusted Backups (`ConfigStore.cs`, `DesktopOrganizerService.cs`, `MainWindow.axaml.cs`, `MainWindow.Settings.cs`, `BackupService.cs`, `tests/*`)
 - QA #1: `BackgroundSaveFailed` had no subscriber, so failed saves were only logged. `MainWindow` now subscribes to it and to the new `ConfigStore.BackgroundSaveRecovered` and shows one notice per failure streak; the exit `Flush()` logs on failure.
 - QA #4: `Save()` nulled `_pendingJson` before writing and `Flush()` cleared it on failure, so a failed snapshot was lost. Pending is now cleared only after a successful write of that sequence; a failed background drain schedules a one-shot retry (`BackgroundRetryDelayMs`, 10 s).

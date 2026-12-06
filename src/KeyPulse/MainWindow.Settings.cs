@@ -920,6 +920,33 @@ namespace KeyPulse
             });
             sbControlsPanel.Children.Add(openBrightnessBtn);
 
+            // Only offered while brightness control is on (this panel is hidden otherwise); turning the
+            // feature off makes the tray left-click open Custom Shortcut Keys again.
+            var trayLeftClickChk = new CheckBox
+            {
+                Content = "Left-click the tray icon to open the Brightness slider",
+                IsChecked = sbCfg.TrayLeftClickOpensBrightness,
+                Margin = new Avalonia.Thickness(0, 6, 0, 0),
+                TabIndex = 35,
+                IsTabStop = true
+            };
+            ToolTip.SetTip(trayLeftClickChk, "On: one left-click opens the Brightness slider, and Custom Shortcut Keys is in the right-click menu. Off: left-click opens Custom Shortcut Keys.");
+            trayLeftClickChk.IsCheckedChanged += (s, ev) =>
+            {
+                if (suppressSyncEvents) return;
+                var cfg = ScreenBrightnessService.LoadConfig();
+                cfg.TrayLeftClickOpensBrightness = trayLeftClickChk.IsChecked == true;
+                ScreenBrightnessService.SaveConfig(cfg);
+            };
+            sbControlsPanel.Children.Add(trayLeftClickChk);
+            sbControlsPanel.Children.Add(new TextBlock
+            {
+                Text = "Custom Shortcut Keys is always in the tray icon's right-click menu.",
+                Classes = { "Muted" },
+                FontSize = 11.5,
+                TextWrapping = Avalonia.Media.TextWrapping.Wrap
+            });
+
             var sbBody = new StackPanel { Spacing = 8 };
             sbBody.Children.Add(sbEnableChk);
             sbBody.Children.Add(sbStatusText);

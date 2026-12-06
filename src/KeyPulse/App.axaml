@@ -400,14 +400,14 @@
 
     <TrayIcon.Icons>
         <TrayIcons>
-            <TrayIcon Icon="avares://KeyPulse/KeyPulse.ico" ToolTipText="KeyPulse" Clicked="OpenKeybinds_Clicked">
+            <TrayIcon Icon="avares://KeyPulse/KeyPulse.ico" ToolTipText="KeyPulse" Clicked="TrayIcon_LeftClicked">
                 <TrayIcon.Menu>
                     <NativeMenu>
                         <NativeMenuItem Header="Brightness slider" Click="ScreenBrightnessOverlay_Clicked" />
                         <NativeMenuItemSeparator />
                         <NativeMenuItem Header="Desktop Organizer" Click="DesktopOrganizer_Clicked" />
                         <NativeMenuItemSeparator />
-                        <NativeMenuItem Header="Open KeyPulse" Click="OpenKeybinds_Clicked" />
+                        <NativeMenuItem Header="Custom Shortcut Keys" Click="OpenKeybinds_Clicked" />
                         <NativeMenuItem Header="Settings" Click="OpenSettings_Clicked" />
                         <NativeMenuItemSeparator />
                         <NativeMenuItem Header="Exit KeyPulse" Click="Exit_Clicked" />

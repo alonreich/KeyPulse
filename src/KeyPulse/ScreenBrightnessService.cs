@@ -366,6 +366,7 @@ namespace KeyPulse
                 StepDownHotkey = src.StepDownHotkey,
                 StepDelta = src.StepDelta,
                 LockMonitorDifferential = src.LockMonitorDifferential,
+                TrayLeftClickOpensBrightness = src.TrayLeftClickOpensBrightness,
                 FocusModeHotkey = src.FocusModeHotkey,
                 FocusModeName = src.FocusModeName,
                 FocusModeDimLevel = src.FocusModeDimLevel,
@@ -2524,6 +2525,20 @@ namespace KeyPulse
 
             SaveConfig(cfg);
             NotifyStateChanged();
+        }
+
+        /// <summary>
+        /// True when a left-click on the tray icon should open the Brightness slider: the user chose it
+        /// AND brightness control is on (disclaimer accepted, enabled). Otherwise the click opens
+        /// Custom Shortcut Keys, so turning the feature off brings the default back.
+        /// </summary>
+        public static bool ShouldTrayLeftClickOpenBrightness()
+        {
+            if (!IsFeatureActive) return false;
+            lock (ConfigLock)
+            {
+                return GetLiveConfigLocked().TrayLeftClickOpensBrightness;
+            }
         }
 
         public static void ReanchorAllScreens()

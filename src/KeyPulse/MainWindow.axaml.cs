@@ -91,7 +91,15 @@ namespace KeyPulse
         public MainWindow(bool startHidden)
         {
             _startHidden = startHidden;
-            if (_startHidden) ShowInTaskbar = false;
+            if (_startHidden)
+            {
+                // The desktop lifetime always Show()s the main window once at start; MainWindow_Opened
+                // hides it again. Keep that one show invisible and unfocused so a sign-in never flashes
+                // the window. BringToFront() restores both.
+                ShowInTaskbar = false;
+                ShowActivated = false;
+                Opacity = 0;
+            }
             this.Opened += MainWindow_Opened;
             
             InitializeComponent();
@@ -243,6 +251,8 @@ namespace KeyPulse
             _userAskedToBeShown = true;
             _startHidden = false;
             ShowInTaskbar = true;
+            ShowActivated = true;
+            Opacity = 1;
             Show();
             if (WindowState == Avalonia.Controls.WindowState.Minimized)
             {

@@ -168,7 +168,7 @@ public partial class App : Application
                 trayIcon.Menu.Items.Add(new NativeMenuItemSeparator());
             }
 
-            var openItem = new NativeMenuItem("Open KeyPulse");
+            var openItem = new NativeMenuItem("Custom Shortcut Keys");
             openItem.Click += current.OpenKeybinds_Clicked;
             trayIcon.Menu.Items.Add(openItem);
 
@@ -435,7 +435,7 @@ public partial class App : Application
                             var icons = TrayIcon.GetIcons(app);
                             if (icons != null && icons.Count > 0)
                             {
-                                icons[0].ToolTipText = $"KeyPulse (v{result.LatestVersion} update available - click tray to view)";
+                                icons[0].ToolTipText = $"KeyPulse (v{result.LatestVersion} update available - open Custom Shortcut Keys from the tray to view)";
                             }
                         }
                     });
@@ -461,6 +461,22 @@ public partial class App : Application
                 if (desktop.MainWindow == null) desktop.MainWindow = mw;
                 mw.BringToFront();
             }
+        }
+    }
+
+    /// <summary>
+    /// Left-click on the tray icon: Custom Shortcut Keys by default, or the Brightness slider when the
+    /// user chose that in Settings > Brightness (and brightness control is on).
+    /// </summary>
+    public void TrayIcon_LeftClicked(object? sender, System.EventArgs e)
+    {
+        if (ScreenBrightnessService.ShouldTrayLeftClickOpenBrightness())
+        {
+            ScreenBrightnessOverlay_Clicked(sender, e);
+        }
+        else
+        {
+            OpenKeybinds_Clicked(sender, e);
         }
     }
 

@@ -558,7 +558,11 @@ class Program
                     }
                 }
 
-                if (!SignalExistingInstance())
+                if (!ShouldSignalExistingInstance(args, addTarget))
+                {
+                    LogDebug("Background (--hidden) launch found KeyPulse already running; exiting without showing its window.");
+                }
+                else if (!SignalExistingInstance())
                 {
                     MessageBox(IntPtr.Zero,
                         "KeyPulse is already running, but its window could not be brought to the front.\n\nOpen it from the KeyPulse icon in the system tray, next to the clock.",
@@ -1366,6 +1370,15 @@ class Program
             LogDebug($"Failed to create open-window event: {ex.Message}");
         }
     }
+
+    /// <summary>
+    /// A second launch normally asks the running copy to show its window (the user started KeyPulse
+    /// again). A background launch (--hidden: the Run key or the logon task) must not: when two startup
+    /// entries, or a startup entry and a restored session, start KeyPulse at sign-in, the loser of the
+    /// race would otherwise pop the window up for no reason. Explorer's "Add to KeyPulse" still signals.
+    /// </summary>
+    internal static bool ShouldSignalExistingInstance(string[] args, string? addTarget) =>
+        addTarget != null || !args.Contains("--hidden");
 
     private static bool SignalExistingInstance()
     {

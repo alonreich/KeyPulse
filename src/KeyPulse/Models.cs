@@ -855,6 +855,11 @@ namespace KeyPulse
         public string StepDownHotkey { get; set; } = string.Empty;
         public int StepDelta { get; set; } = 5;
         public bool LockMonitorDifferential { get; set; } = true;
+        /// <summary>
+        /// Left-click on the tray icon opens the Brightness slider instead of Custom Shortcut Keys (which
+        /// then stays in the right-click menu). Only honoured while the feature is active.
+        /// </summary>
+        public bool TrayLeftClickOpensBrightness { get; set; } = false;
         /// <summary>Focus Mode key; defaults for existing configs too (empty = no key).</summary>
         public string FocusModeHotkey { get; set; } = ScreenBrightnessService.DefaultFocusModeHotkey;
         public string FocusModeName { get; set; } = ScreenBrightnessService.DefaultFocusModeName;

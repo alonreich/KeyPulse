@@ -7,7 +7,12 @@ and versions are calendar-based: `vyyyy.MM.dd.HHmm` (UTC build time).
 > **AI Agent Directive:** user-facing impact only, in plain English, under ## [Unreleased]. Technical detail goes to [changes.md](changes.md). Rules: [index.md](index.md) > Global directives.
 
 ## [Unreleased]
+### Added
+- New option in Settings > Brightness (shown once brightness control is on): "Left-click the tray icon to open the Brightness slider". With it on, one click on the tray icon opens the brightness sliders. Your shortcuts window stays one right-click away.
+### Changed
+- The tray menu item "Open KeyPulse" is now called "Custom Shortcut Keys".
 ### Fixed
+- KeyPulse no longer pops its window up at Windows sign-in. It starts quietly in the tray and only opens when you click it.
 - After waking the PC from sleep, or the first sign-in after a restart, the brightness keys (Ctrl+Alt+Plus / Minus) and the "All screens" slider respond right away again. Before, they often did nothing until you dragged a single screen's slider.
 - If KeyPulse cannot save your settings (for example because another program has the file locked), it now tells you, keeps your changes and keeps trying, instead of failing silently.
 - A damaged settings or desktop layout file keeps KeyPulse in safe read-only mode after a restart too, with the explanation, instead of opening with an empty list.
