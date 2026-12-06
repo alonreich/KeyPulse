@@ -54,10 +54,20 @@ namespace KeyPulse
 
         public static void SetCrosshairEnabled(bool enabled) => UpdateCrosshair(c => c.CrosshairEnabled = enabled);
 
-        public static void SetCrosshairStyle(CrosshairStyle style) => UpdateCrosshair(c => c.CrosshairStyle = style.ToString());
+        /// <summary>Picking a style also turns the crosshair on: choosing one means the user wants to see it.</summary>
+        public static void SetCrosshairStyle(CrosshairStyle style) => UpdateCrosshair(c =>
+        {
+            c.CrosshairStyle = style.ToString();
+            c.CrosshairEnabled = true;
+        });
 
-        public static void SetCrosshairColor(string hex) =>
-            UpdateCrosshair(c => c.CrosshairColor = GamingCrosshair.ToHex(GamingCrosshair.ParseColor(hex)));
+        /// <summary>Picking a colour also turns the crosshair on (and turns automatic contrast off, since a fixed colour was chosen).</summary>
+        public static void SetCrosshairColor(string hex) => UpdateCrosshair(c =>
+        {
+            c.CrosshairColor = GamingCrosshair.ToHex(GamingCrosshair.ParseColor(hex));
+            c.CrosshairAutoContrast = false;
+            c.CrosshairEnabled = true;
+        });
 
         public static void SetCrosshairAutoContrast(bool on) => UpdateCrosshair(c => c.CrosshairAutoContrast = on);
 

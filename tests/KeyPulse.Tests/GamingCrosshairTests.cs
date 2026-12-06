@@ -266,6 +266,24 @@ namespace KeyPulse.Tests
         }
 
         [TestMethod]
+        public void PickingAStyleOrColour_TurnsTheCrosshairOn()
+        {
+            ScreenBrightnessService.ForceActiveForTesting = true;
+            Assert.IsFalse(ScreenBrightnessService.GetCrosshairSettings().Enabled, "Off by default.");
+
+            ScreenBrightnessService.SetCrosshairStyle(CrosshairStyle.BracketsDot);
+            Assert.IsTrue(ScreenBrightnessService.GetCrosshairSettings().Enabled, "Choosing a style must show the crosshair.");
+
+            ScreenBrightnessService.SetCrosshairEnabled(false);
+            ScreenBrightnessService.SetCrosshairAutoContrast(true);
+            ScreenBrightnessService.SetCrosshairColor("#00E5FF");
+            var s = ScreenBrightnessService.GetCrosshairSettings();
+            Assert.IsTrue(s.Enabled, "Choosing a colour must show the crosshair.");
+            Assert.IsFalse(s.AutoContrast, "Choosing a fixed colour turns automatic contrast off.");
+            Assert.AreEqual(0xFF00E5FFu, s.Color);
+        }
+
+        [TestMethod]
         public void Settings_ReportFeatureInactive_WhenBrightnessControlIsOff()
         {
             ScreenBrightnessService.ForceActiveForTesting = false;

@@ -8,7 +8,7 @@ and versions are calendar-based: `vyyyy.MM.dd.HHmm` (UTC build time).
 
 ## [Unreleased]
 ### Added
-- Gaming Mode (right-click the tray icon, available once brightness control is on): an on-screen crosshair with 6 styles and 6 colours, drawn pixel-sharp on any monitor. It can switch colour by itself to stand out against the game (Automatic contrast), and can show only while a game you added is in front. Games must run in borderless or windowed mode. KeyPulse never touches the game itself, but some games and tournaments forbid crosshair overlays, so check their rules.
+- Gaming Mode (right-click the tray icon, available once brightness control is on): an on-screen crosshair with 6 styles and 6 colours, drawn pixel-sharp on any monitor. It can switch colour by itself to stand out against the game (Automatic contrast), and can show only while a game you added is in front. Games must run in borderless or windowed mode. KeyPulse never touches the game itself, but some games and tournaments forbid crosshair overlays, so check their rules. Picking a style or colour turns the crosshair on.
 - New option in Settings > Brightness (shown once brightness control is on): "Left-click the tray icon to open the Brightness slider". With it on, one click on the tray icon opens the brightness sliders. Your shortcuts window stays one right-click away.
 ### Changed
 - The tray menu item "Open KeyPulse" is now called "Custom Shortcut Keys".

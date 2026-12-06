@@ -5,7 +5,7 @@
 ## [Unreleased]
 
 ### Gaming Mode Crosshair (`GamingCrosshair.cs`, `GamingCrosshairOverlay.cs`, `ScreenBrightnessService.Crosshair.cs`, `App.axaml.cs`, `Models.cs`, `ScreenBrightnessService.cs`, `GamingCrosshairTests.cs`)
-- New tray > Gaming Mode submenu (only while brightness control is active): crosshair on/off, 6 styles (classic cross, dot, cross and dot, circle and dot, diagonal X and dot, corner brackets), 6 colours, automatic contrast, "only while a listed game is in front", add/remove games.
+- New tray > Gaming Mode submenu (only while brightness control is active): crosshair on/off, 6 styles (classic cross, dot, cross and dot, circle and dot, diagonal X and dot, corner brackets), 6 colours, automatic contrast, "only while a listed game is in front", add/remove games. `SetCrosshairStyle` / `SetCrosshairColor` also set `CrosshairEnabled`; `SetCrosshairColor` clears `CrosshairAutoContrast`.
 - `GamingCrosshair`: pure pixel renderer (1 px lines and dots, 1 px outline, whole-pixel DPI scale), dominant-colour sampling and hysteresis contrast picker, game / visibility rules. `GamingCrosshairOverlay`: click-through layered topmost window, 250 ms UI-thread timer, foreground-program detection with limited query rights, GDI sampling for automatic contrast. No injection, hooks or game memory access.
 - New `ScreenBrightnessConfig` fields (`CrosshairEnabled`, `CrosshairStyle`, `CrosshairColor`, `CrosshairAutoContrast`, `CrosshairOnlyInGames`, `CrosshairGames`), cloned in `CloneConfig`; defaults: off, `DiagonalXDot`, green, automatic contrast off.
 
