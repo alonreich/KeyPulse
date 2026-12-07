@@ -7,7 +7,8 @@
     - For every test file tests\KeyPulse.Tests\<Name>.cs that declares a [TestClass], runs only that
       file's classes and writes:
         logs\<Name>.log        console output (detailed), overwritten on every run
-        logs\<Name>\           artifacts (TRX report, MSTest deployment folders), cleared first
+        logs\<Name>\           artifacts (MSTest deployment folders), cleared first. No TRX report:
+                               TRX files record the PC name and Windows user name (NOTRX_01).
     - No timestamps, no appending: logs\ always holds only the latest result per test file.
     - Exit code 0 when every file passed (expected failures marked [KnownDefect] count as skipped),
       1 when any file failed, 2 when the build failed.
@@ -85,8 +86,7 @@ foreach ($file in $testFiles) {
     $output = & dotnet test $testProject --no-build --nologo `
         --filter $testFilter `
         --results-directory $artifactDir `
-        --logger 'console;verbosity=detailed' `
-        --logger "trx;LogFileName=$name.trx" 2>&1
+        --logger 'console;verbosity=detailed' 2>&1
     $exit = $LASTEXITCODE
 
     $header = @(

@@ -32,7 +32,7 @@ internal static class DevRun
             foreach (string a in dev.Args) info.ArgumentList.Add(a.Replace("{devHome}", home, StringComparison.Ordinal));
             foreach ((string k, string v) in dev.Env)
                 info.EnvironmentVariables[k] = Environment.ExpandEnvironmentVariables(v.Replace("{devHome}", home, StringComparison.Ordinal).Replace("{repo}", root, StringComparison.Ordinal));
-            log.Success($"[DEV] Launching {dev.Exe} from .dev-run\\app (sandbox: {home})...");
+            log.Success($"[DEV] Launching {dev.Exe} from .dev-run\\app (sandbox: {dev.Home})...");
             using Process p = Process.Start(info)!;
             if (!dev.Wait) return 0;
             p.WaitForExit();

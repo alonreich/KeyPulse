@@ -18,6 +18,10 @@
 - **NEVER use non-atomic `File.Copy(..., overwrite: true)` for configuration or state.** Route atomic writes through `AtomicFileWriter.WriteAtomic`.
 - **Keep PerMonitorV2 DPI awareness in the app manifest.** Without it the UI is bitmap-stretched and blurry.
 - **NEVER keep sensitive data inside the repository folder, even git-ignored.** Certificates (`.cer`, `.pfx`), keys, passwords, keystores, and recovered git objects (`.git/lost-found`) live in `..\Projects_Sensitive_Data\KeyPulse\` (override: `KEYPULSE_SENSITIVE_DIR`). `.gitignore` entries are a safety net only. Details: [paths.md](architecture/paths.md) > Sensitive Data.
+
+> [!IMPORTANT]
+> Private local files for this project belong in ..\Projects_Sensitive_Data\KeyPulse\, outside the repository. Keep this folder out of Git. Signing keys and credentials managed by the Windows certificate store, a hardware token, or a CI secret store must stay in that store. Never export or copy them into this folder. The shipped app must work without this folder.
+
 - **Windows only**: no Linux/macOS polyfills. The app relies on `user32.dll`, `kernel32.dll`, `dxva2.dll`.
 
 ## 3. Hardware guard rails (DDC/CI and laptop backlight)

@@ -49,6 +49,11 @@
   <ItemGroup>
     <InternalsVisibleTo Include="KeyPulse.Tests" />
   </ItemGroup>
+  <!-- NOPDBPATH_01: the NativeAOT linker writes only "KeyPulse.pdb" into the exe's debug record,
+       never the build PC's folder path. -->
+  <ItemGroup>
+    <LinkerArg Include="/PDBALTPATH:%25_PDB%25" />
+  </ItemGroup>
 
   <!-- REPOSLUG_01: the updater's GitHub "owner/repo" and the publisher name (the owner) are NOT kept
        in source (no personal user name in tracked files, so the leak scan stays clean). They are read

@@ -66,3 +66,7 @@ AppDangerFillBrush=src/KeyPulse/App.axaml
 ParkUntilBusReady=src/KeyPulse/ScreenBrightnessService.cs
 SwapDisplayPositions=src/KeyPulse/ScreenBrightnessService.cs
 ScreenCardReorder=src/KeyPulse/ScreenBrightnessOverlayWindow.cs
+
+# Privacy: no build-machine path in the exe, no PC/user name in test reports
+NOPDBPATH_01=src/KeyPulse/KeyPulse.csproj
+NOTRX_01=tests/run-tests.ps1

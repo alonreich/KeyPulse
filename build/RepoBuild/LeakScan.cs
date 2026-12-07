@@ -14,7 +14,7 @@ internal static class LeakScan
             Environment.GetEnvironmentVariable("SANITIZE_EXE") ?? string.Empty,
             Path.Combine(root, "developer_tools", "Sanitize", "ai-sanitize.exe"),
             Path.Combine(root, "Compiled", "ai-sanitize.exe"),
-            @"..\Sanitization\Compiled\ai-sanitize.exe",
+            Path.GetFullPath(Path.Combine(root, "..", "Sanitization", "Compiled", "ai-sanitize.exe")),
         ];
         return candidates.FirstOrDefault(c => c.Length > 0 && File.Exists(c));
     }
@@ -25,7 +25,7 @@ internal static class LeakScan
         string? exe = FindScanner(root);
         if (exe is null)
         {
-            problems.Add(@"The leak scanner ai-sanitize.exe was not found (SANITIZE_EXE, developer_tools\Sanitize, or ..\Sanitization\Compiled). Build Sanitization once with its dev_build.cmd.");
+            problems.Add(@"The leak scanner ai-sanitize.exe was not found (SANITIZE_EXE, developer_tools\Sanitize, or ..\Sanitization\Compiled next to this repository). Build Sanitization once with its dev_build.cmd.");
             return;
         }
         (int code, string json) = Cli.Capture(exe, "scan", root, "--low", "--json");

@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### Privacy: no machine paths or PC/user names (`KeyPulse.csproj`, `tests\run-tests.ps1`, `build\RepoBuild\LeakScan.cs`, `build\RepoBuild\DevRun.cs`, `ssl-certificate\*.ps1`, `build\sentinels.txt`, docs)
+- `NOPDBPATH_01`: `LinkerArg /PDBALTPATH:%_PDB%` - the NativeAOT exe's debug record holds `KeyPulse.pdb` instead of the build folder path.
+- `NOTRX_01`: `run-tests.ps1` no longer passes `--logger trx`; TRX reports stored `runUser="PC\user"`.
+- `LeakScan.FindScanner` falls back to `<repo>\..\Sanitization\Compiled\ai-sanitize.exe` instead of a fixed drive path; `DevRun` logs the sandbox as the unexpanded `devRun.home` (`%LOCALAPPDATA%/KeyPulse_DEV`), not the user's profile path.
+- Certificate scripts default to `$PSScriptRoot\..\..\Projects_Sensitive_Data\KeyPulse` (override `KEYPULSE_SENSITIVE_DIR` unchanged); docs and `.gitignore` use the relative `..\Projects_Sensitive_Data\KeyPulse\`.
+
 ### Gaming Mode Crosshair (`GamingCrosshair.cs`, `GamingCrosshairOverlay.cs`, `ScreenBrightnessService.Crosshair.cs`, `App.axaml.cs`, `Models.cs`, `ScreenBrightnessService.cs`, `GamingCrosshairTests.cs`)
 - New tray > Gaming Mode submenu (only while brightness control is active): crosshair on/off, 6 styles (classic cross, dot, cross and dot, circle and dot, diagonal X and dot, corner brackets), 6 colours, automatic contrast, "only while a listed game is in front", add/remove games. `SetCrosshairStyle` / `SetCrosshairColor` also set `CrosshairEnabled`; `SetCrosshairColor` clears `CrosshairAutoContrast`.
 - `GamingCrosshair`: pure pixel renderer (1 px lines and dots, 1 px outline, whole-pixel DPI scale), dominant-colour sampling and hysteresis contrast picker, game / visibility rules. `GamingCrosshairOverlay`: click-through layered topmost window, 250 ms UI-thread timer, foreground-program detection with limited query rights, GDI sampling for automatic contrast. No injection, hooks or game memory access.

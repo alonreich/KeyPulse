@@ -10,8 +10,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 # Certificates (public .cer and optional .pfx backups) live OUTSIDE the repo, in
-# ..\Projects_Sensitive_Data\KeyPulse\ssl-certificate (override: $env:KEYPULSE_SENSITIVE_DIR).
-$sensitiveRoot = if ($env:KEYPULSE_SENSITIVE_DIR) { $env:KEYPULSE_SENSITIVE_DIR } else { '..\Projects_Sensitive_Data\KeyPulse' }
+# ..\Projects_Sensitive_Data\KeyPulse\ssl-certificate next to the repository folder (override: $env:KEYPULSE_SENSITIVE_DIR).
+$sensitiveRoot = if ($env:KEYPULSE_SENSITIVE_DIR) { $env:KEYPULSE_SENSITIVE_DIR } else { [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\Projects_Sensitive_Data\KeyPulse')) }
 $certDir = Join-Path $sensitiveRoot 'ssl-certificate'
 if (-not (Test-Path -LiteralPath $certDir)) {
     New-Item -ItemType Directory -Path $certDir -Force | Out-Null

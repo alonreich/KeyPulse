@@ -16,9 +16,14 @@
 
 ## Release prerequisites (`build.cmd` stops with RELEASE BLOCKED without them)
 - **MSVC linker**: Visual Studio 2022 (or Build Tools) with "Desktop development with C++". NativeAOT compiles C# to native code but links the exe with `link.exe` and the Windows SDK libraries; no C++ code is involved. `Cli.EnsureMsvcToolchain` finds the install with `vswhere` and loads `VsDevCmd.bat` itself (`Cli.CaptureCmd`).
-- **Leak scanner `ai-sanitize.exe`**: looked up in `SANITIZE_EXE`, `developer_tools\Sanitize\`, `Compiled\`, then `..\Sanitization\Compiled\` (`LeakScan.FindScanner`). Every non-low finding blocks; accept a confirmed false alarm in `build\sanitize-allowlist.txt`.
+- **Leak scanner `ai-sanitize.exe`**: looked up in `SANITIZE_EXE`, `developer_tools\Sanitize\`, `Compiled\`, then `..\Sanitization\Compiled\` next to the repository folder (`LeakScan.FindScanner`). Every non-low finding blocks; accept a confirmed false alarm in `build\sanitize-allowlist.txt`.
 - **Git and GitHub state**: on `main` with a clean working tree; `main` identical to `origin/main` (push first); green CI on that exact commit (`Release.RequireGreenCi`); the tag `vyyyy.MM.dd.HHmm` unused; `gh` authenticated.
-- **Signing key**: the pinned release certificate with its private key in `Cert:\CurrentUser\My` (or `LocalMachine\My`).
+- **Signing key**: the pinned release certificate with its private key in `Cert:\CurrentUser\My` (or `LocalMachine\My`). `ssl-certificate\Create-SelfSignedCert.ps1` / `Install-Certificate.ps1` default to `..\Projects_Sensitive_Data\KeyPulse\ssl-certificate\` next to the repository folder (override: `KEYPULSE_SENSITIVE_DIR`); an optional `.pfx` backup password comes only from `KEYPULSE_CERT_PASSWORD` or a prompt, never from a file.
+
+> [!IMPORTANT]
+> Private local files for this project belong in ..\Projects_Sensitive_Data\KeyPulse\, outside the repository. Keep this folder out of Git. Signing keys and credentials managed by the Windows certificate store, a hardware token, or a CI secret store must stay in that store. Never export or copy them into this folder. The shipped app must work without this folder.
+
+- **No machine details in outputs**: the exe's debug record names only `KeyPulse.pdb` (`NOPDBPATH_01`, `/PDBALTPATH` in `KeyPulse.csproj`); `tests\run-tests.ps1` writes no TRX reports (`NOTRX_01`, they record the PC and Windows user name); `dev.log` prints the sandbox as `%LOCALAPPDATA%\KeyPulse_DEV`.
 - **Git remote**: every build (dev, CI, release) runs inside the git clone with `origin` pointing at the GitHub repo; the updater's owner/repo is read from it at build time (`REPOSLUG_01`, see boot-install-update.md).
 
 ## Release flow (`build\RepoBuild\Program.cs`, `Release.cs`, `Steps.cs`, `Signing.cs`)
