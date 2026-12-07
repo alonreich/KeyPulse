@@ -67,6 +67,8 @@
 │       └── WakeRecoveryAndScreenOrderTests.cs
 ├── .gitattributes
 ├── .gitignore
+├── AGENTS.md                # Rules for AI agents (read docs/index.md first, no build.cmd unless asked)
+├── CLAUDE.md                # Imports AGENTS.md for Claude Code
 ├── build.log                # Last build log (git-ignored, rewritten every run)
 ├── build.cmd                # Official release and build entry point (non-interactive, pushes to GitHub)
 ├── dev.cmd                  # Developer sandbox entry point (watch, rebuild, trace, sandbox)

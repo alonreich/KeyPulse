@@ -4,6 +4,9 @@
 
 ## [Unreleased]
 
+### Agent rules (`AGENTS.md`, `CLAUDE.md`)
+- New root `AGENTS.md` with the repo rules for AI agents (no `build.cmd` unless asked, read `docs/index.md` first, docs and changelogs in the same change, tests before done, private files in `..\Projects_Sensitive_Data\KeyPulse\`); `CLAUDE.md` imports it (`@AGENTS.md`). Listed in `repository-layout.md`.
+
 ### Privacy: no machine paths or PC/user names (`KeyPulse.csproj`, `tests\run-tests.ps1`, `build\RepoBuild\LeakScan.cs`, `build\RepoBuild\DevRun.cs`, `ssl-certificate\*.ps1`, `build\sentinels.txt`, docs)
 - `NOPDBPATH_01`: `LinkerArg /PDBALTPATH:%_PDB%` - the NativeAOT exe's debug record holds `KeyPulse.pdb` instead of the build folder path.
 - `NOTRX_01`: `run-tests.ps1` no longer passes `--logger trx`; TRX reports stored `runUser="PC\user"`.
