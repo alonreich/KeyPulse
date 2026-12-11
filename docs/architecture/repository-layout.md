@@ -15,10 +15,12 @@
 │   └── VerifySentinels.ps1
 ├── developer_tools/         # Developer utilities, code analysis tools, logs, and scratch assets
 │   ├── scratch/             # Transient icon previews, test images, and scratch artifacts
-│   ├── Find_and_Remove_Comments.py
+│   ├── Find_and_Remove_Comments.cmd  # Lists comments, asks y/n, removes them
+│   ├── Find_and_Remove_Comments.py   # Superseded by the .cmd
 │   ├── Manual_UnInstall.bat
 │   ├── Pull_Code_files.py
 │   ├── Redundant_Code_Finder.py
+│   ├── Sanitize_Check.cmd   # Leak check before every commit
 ├── docs/                    # Architecture documentation, changelog, and changes history
 │   ├── index.md             # ENTRY POINT: mandatory rules, hardware guard rails, task router
 │   ├── architecture/        # One file per subsystem (see index.md)
@@ -72,7 +74,7 @@
 │       └── WakeRecoveryAndScreenOrderTests.cs
 ├── .gitattributes
 ├── .gitignore
-├── AGENTS.md                # Rules for AI agents (read docs/index.md first, no build.cmd unless asked)
+├── AGENTS.md                # Rules for AI agents (this project + the shared order of work)
 ├── CLAUDE.md                # Imports AGENTS.md for Claude Code
 ├── build.log                # Last build log (git-ignored, rewritten every run)
 ├── build.cmd                # Official release and build entry point (non-interactive, pushes to GitHub)

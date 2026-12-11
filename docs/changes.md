@@ -4,6 +4,9 @@
 
 ## [Unreleased]
 
+### Agent rules and developer tools
+- Agent rules: `AGENTS.md` now holds the shared order of work (docs, changelog, comments, tests, leak check, commit); new `developer_tools\Find_and_Remove_Comments.cmd` and `Sanitize_Check.cmd` run the shared native tools.
+
 ## [v2026.12.11.0954] - 2026-12-11
 ### Release preparation (all `.cs` files, `README.md`, `build/sanitize-allowlist.txt`, tests, docs)
 - `//` and `/* */` comments removed with `developer_tools\Find_and_Remove_Comments.py`; a Roslyn token comparison of all files showed no code change. `GamingModeMenu_IsAlwaysThereAndShort` and `Audit12To20_UiGuards` no longer look for comment text.
