@@ -28,18 +28,18 @@
     <EmbeddedResource Include="NativeLibs\av_libglesv2.dll.gz" />
     <EmbeddedResource Include="NativeLibs\libHarfBuzzSharp.dll.gz" />
     <EmbeddedResource Include="NativeLibs\libSkiaSharp.dll.gz" />
-    <PackageReference Include="Avalonia" Version="12.1.1" />
-    <PackageReference Include="Avalonia.Desktop" Version="12.1.1" />
-    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.1" />
-    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.1.1" />
+    <PackageReference Include="Avalonia" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.1" />
     <PackageReference Include="AvaloniaUI.DiagnosticsSupport" Version="2.2.3">
       <IncludeAssets Condition="'$(Configuration)' != 'Debug'">None</IncludeAssets>
       <PrivateAssets Condition="'$(Configuration)' != 'Debug'">All</PrivateAssets>
     </PackageReference>
-    <PackageReference Include="System.Windows.Extensions" Version="10.0.11" />
+    <PackageReference Include="System.Windows.Extensions" Version="10.0.16" />
     <!-- ISSUE_3: DPAPI, so targets are protected with a key tied to the Windows account instead of
          one hard-coded into the executable. NativeAOT-safe. -->
-    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.0" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Assets\click.wav" />
