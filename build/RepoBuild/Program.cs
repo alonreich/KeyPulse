@@ -98,6 +98,12 @@ internal static class Program
         var expected = new HashSet<string>(exact.Concat(ctx.Config.Outputs.Where(o => o.Contains('*') || o.Contains('?')).SelectMany(o => Steps.Glob(Versioning.Expand(o, ctx), ctx.Root))), StringComparer.OrdinalIgnoreCase);
         var missing = exact.Where(e => !File.Exists(e)).ToList();
         if (missing.Count > 0) throw new StepFailed("Expected output missing: " + string.Join(", ", missing.Select(m => Path.GetRelativePath(ctx.Root, m))));
+        var assetsExact = ctx.Config.Assets.Where(a => !a.Contains('*') && !a.Contains('?')).Select(a => Steps.Inside(ctx.Root, Versioning.Expand(a, ctx))).ToList();
+        expected.UnionWith(assetsExact.Where(File.Exists));
+        expected.UnionWith(ctx.Config.Assets.Where(a => a.Contains('*') || a.Contains('?')).SelectMany(a => Steps.Glob(Versioning.Expand(a, ctx), ctx.Root)));
+        var missingAssets = assetsExact.Where(a => !File.Exists(a)).ToList();
+        if (missingAssets.Count > 0 && !ctx.Dev) throw new StepFailed("Release asset missing: " + string.Join(", ", missingAssets.Select(m => Path.GetRelativePath(ctx.Root, m))));
+        foreach (string m in missingAssets) log.Warn($"[OUTPUT] Release asset not built (fine for a dev build, a release stops): {Path.GetRelativePath(ctx.Root, m)}");
         foreach (string entry in Directory.EnumerateFileSystemEntries(outDir))
         {
             if (expected.Contains(entry)) continue;
@@ -159,7 +165,7 @@ internal static class Program
     {
         Config cfg = ctx.Config;
         log.Section($"{cfg.Name}: OFFICIAL RELEASE");
-        if (cfg.Publish == "local" && Release.UnfinishedTag(log) is { } unfinished)
+        if (cfg.Publish is "local" or "script" && Release.UnfinishedTag(log) is { } unfinished)
         {
             ctx.Version = unfinished.TrimStart('v');
             var resume = new Plan(ctx.Version, unfinished, Cli.Git("symbolic-ref", "--short", "HEAD").Out, Cli.Git("rev-parse", "HEAD").Out, ReleasedNotes(ctx, unfinished));
@@ -169,7 +175,7 @@ internal static class Program
                 if (asset.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && pv is { Length: > 0 } && pv != ctx.Version)
                     throw new BlockedException("RELEASE BLOCKED - the unfinished release cannot be finished", [$"{Path.GetFileName(asset)} is version {pv}, not {ctx.Version}: a later build replaced it.", "Fix: commit something new and run build.cmd again (it makes a new release)."]);
             }
-            if (!Release.Publish(resume, ctx, log)) return 2;
+            if (!(cfg.Publish == "script" ? Release.PublishWithScript(resume, ctx, log) : Release.Publish(resume, ctx, log))) return 2;
             log.Section($"SUCCESS: the unfinished release {unfinished} is now published.");
             return 0;
         }
@@ -214,7 +220,7 @@ internal static class Program
             log.Info($"Watch it: https://github.com/{repo}/actions");
             return 0;
         }
-        if (!Release.Publish(plan, ctx, log))
+        if (!(cfg.Publish == "script" ? Release.PublishWithScript(plan, ctx, log) : Release.Publish(plan, ctx, log)))
         {
             log.Warn($"BUILD OK - but the release was NOT published. The commit and tag {plan.Tag} are on GitHub; run build.cmd again to finish THIS release.");
             return 2;

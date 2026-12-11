@@ -153,6 +153,18 @@ internal static class Release
         return tag;
     }
 
+    public static bool PublishWithScript(Plan plan, Context ctx, Log log)
+    {
+        List<string> cmd = ctx.Config.PublishScript;
+        if (cmd.Count == 0) { log.Error("ERROR: [PUBLISH] release.publish is \"script\" but release.script is empty in build/app.json."); return false; }
+        string sha = Cli.Git("rev-parse", "HEAD").Out.Trim();
+        List<string> args = cmd.Skip(1).Select(a => a.Replace("{version}", plan.Version, StringComparison.Ordinal)
+            .Replace("{tag}", plan.Tag, StringComparison.Ordinal).Replace("{sha}", sha, StringComparison.Ordinal)).ToList();
+        log.Info($"[PUBLISH] Publishing {plan.Tag} from this PC ({Path.GetFileName(args.FirstOrDefault(a => a.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase)) ?? cmd[0])})...");
+        if (Cli.Stream(cmd[0], args, log, ctx.Root) != 0) { log.Error("ERROR: [PUBLISH] The publish script failed (see above)."); return false; }
+        return true;
+    }
+
     public static bool Publish(Plan plan, Context ctx, Log log)
     {
         Config cfg = ctx.Config;

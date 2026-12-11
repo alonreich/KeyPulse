@@ -25,7 +25,7 @@ internal static class LeakScan
         string? exe = FindScanner(root);
         if (exe is null)
         {
-            problems.Add(@"The leak scanner ai-sanitize.exe was not found (SANITIZE_EXE, developer_tools\Sanitize, or ..\Sanitization\Compiled next to this repository). Build Sanitization once with its dev_build.cmd.");
+            problems.Add(@"The leak scanner ai-sanitize.exe was not found (SANITIZE_EXE, developer_tools\Sanitize, or Sanitization\Compiled next to the repository). Build Sanitization once with its dev_build.cmd.");
             return;
         }
         (int code, string json) = Cli.Capture(exe, "scan", root, "--low", "--json");
