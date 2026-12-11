@@ -7,6 +7,8 @@ and versions are calendar-based: `vyyyy.MM.dd.HHmm` (UTC build time).
 > **AI Agent Directive:** user-facing impact only, in plain English, under ## [Unreleased]. Technical detail goes to [changes.md](changes.md). Rules: [index.md](index.md) > Global directives.
 
 ## [Unreleased]
+
+## [v2026.12.11.0954] - 2026-12-11
 ### Added
 - Every crosshair change now shows the real crosshair in the middle of your main screen, exactly as it will look in your game: solid for 5 seconds, then it fades away (if it is already showing all the time, it just stays). It works even when the crosshair is set to show only in your games, and it follows a slider while you drag it. "Show on my screen" shows it again.
 - Crosshair size, line thickness, middle gap and dot size are now smooth sliders from 1% to 100%, and all of them can go smaller than before: the old smallest dot is now 50% and the old thinnest line is 40%. Very small dots and lines also get a thinner outline. Opacity goes down to 10%. Your current crosshair keeps its size.

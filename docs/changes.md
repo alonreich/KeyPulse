@@ -4,6 +4,7 @@
 
 ## [Unreleased]
 
+## [v2026.12.11.0954] - 2026-12-11
 ### Release preparation (all `.cs` files, `README.md`, `build/sanitize-allowlist.txt`, tests, docs)
 - `//` and `/* */` comments removed with `developer_tools\Find_and_Remove_Comments.py`; a Roslyn token comparison of all files showed no code change. `GamingModeMenu_IsAlwaysThereAndShort` and `Audit12To20_UiGuards` no longer look for comment text.
 - New `build/sanitize-allowlist.txt` with one rule: an OKLab matrix coefficient in `CrosshairContrast.cs` is reported as a phone number.
