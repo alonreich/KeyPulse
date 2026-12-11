@@ -16,7 +16,6 @@
 ├── developer_tools/         # Developer utilities, code analysis tools, logs, and scratch assets
 │   ├── scratch/             # Transient icon previews, test images, and scratch artifacts
 │   ├── Find_and_Remove_Comments.cmd  # Lists comments, asks y/n, removes them
-│   ├── Find_and_Remove_Comments.py   # Superseded by the .cmd
 │   ├── Manual_UnInstall.bat
 │   ├── Pull_Code_files.py
 │   ├── Redundant_Code_Finder.py

@@ -38,7 +38,7 @@
 
 ## Developer utilities (`developer_tools\`)
 - `developer_tools\scratch\`: transient preview icons, mockups and test artifacts, keeping the repo root clean.
-- `developer_tools\Find_and_Remove_Comments.cmd`: no switches; lists every comment in the uncommitted files (all files when nothing is uncommitted), then asks y/n. It knows every common language and writes a file only when its code is unchanged. Tests and sentinels must never rely on comment text: use a name or a string. It replaces the old `Find_and_Remove_Comments.py`.
+- `developer_tools\Find_and_Remove_Comments.cmd`: no switches; lists every comment in the uncommitted files (all files when nothing is uncommitted), then asks y/n. It knows every common language and writes a file only when its code is unchanged. Tests and sentinels must never rely on comment text: use a name or a string.
 - `developer_tools\Sanitize_Check.cmd`: leak check before every commit; reports only what the next push would newly publish. False alarms go into `build/sanitize-allowlist.txt`.
 - `developer_tools\Pull_Code_files.py`: packs the repository into <= 10 files (architecture manifest with invariants and sentinels, file locator, capped code bundles with SHA-256 placeholders for binaries) in `%USERPROFILE%\Downloads\keypulse` for cloud AI models.
 - `developer_tools\Redundant_Code_Finder.py`: fuzzy duplicate detector writing `developer_tools/redundant_code_report.html` (humans) and `developer_tools/redundant_code_report.jsonl` (AI agents).
