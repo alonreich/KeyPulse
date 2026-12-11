@@ -46,6 +46,13 @@ namespace KeyPulse
         private StackPanel? _directHotkeysStack;
         private readonly Dictionary<string, TextBox> _directHotkeyBoxes = new();
         private TextBlock? _takenHotkeysText;
+        private TabControl _tabs = null!;
+        private StackPanel _gapGroup = null!;
+        private Button _undoBtn = null!;
+        private readonly DispatcherTimer _undoTimer = new() { Interval = TimeSpan.FromSeconds(8) };
+        private Action? _undoAction;
+        private readonly DispatcherTimer _trayRefreshTimer = new() { Interval = TimeSpan.FromMilliseconds(600) };
+        private int _initialTab;
         private CancellationTokenSource? _liveReadCts;
 
         public ScreenBrightnessWindow()
@@ -114,6 +121,9 @@ namespace KeyPulse
                 Height = (!double.IsNaN(appCfg.ScreenBrightnessWindowHeight) && appCfg.ScreenBrightnessWindowHeight >= MinHeight)
                     ? appCfg.ScreenBrightnessWindowHeight : 750;
 
+                _initialTab = appCfg.ScreenBrightnessWindowTab;
+                if (appCfg.ScreenBrightnessWindowState == "Maximized") WindowState = WindowState.Maximized;
+
                 if (!double.IsNaN(appCfg.ScreenBrightnessWindowX) && !double.IsNaN(appCfg.ScreenBrightnessWindowY))
                 {
                     var x = (int)appCfg.ScreenBrightnessWindowX;
@@ -140,13 +150,18 @@ namespace KeyPulse
         {
             try
             {
-                if (WindowState != WindowState.Normal) return;
+                // A maximized window keeps the normal size it had before; a minimized one keeps everything.
+                var state = WindowState;
+                int tab = _tabs.SelectedIndex;
                 var x = Position.X;
                 var y = Position.Y;
                 var w = Bounds.Width > 0 ? Bounds.Width : Width;
                 var h = Bounds.Height > 0 ? Bounds.Height : Height;
                 ConfigStore.TryUpdate(cfg =>
                 {
+                    cfg.ScreenBrightnessWindowTab = Math.Max(0, tab);
+                    if (state != WindowState.Minimized) cfg.ScreenBrightnessWindowState = state == WindowState.Maximized ? "Maximized" : "Normal";
+                    if (state != WindowState.Normal) return;
                     cfg.ScreenBrightnessWindowX = x;
                     cfg.ScreenBrightnessWindowY = y;
                     cfg.ScreenBrightnessWindowWidth = w;
@@ -179,43 +194,58 @@ namespace KeyPulse
                     Foreground = ScreenBrightnessOverlayWindow.AppBrush("AppTextMutedBrush", "#94A3B8")
                 }
             };
+            badge.Classes.Add("FocusRing");
+            badge.Classes.Add("HelpBadge");
             ToolTip.SetTip(badge, tooltipText);
             Avalonia.Automation.AutomationProperties.SetName(badge, "Help: " + tooltipText);
             return badge;
         }
 
-        public static void OpenWindow(Window? owner = null)
+        /// <summary>The tabs, in order. The index is also what is remembered as the last open tab.</summary>
+        internal enum Section { Screens, Presets, Shortcuts, Advanced }
+
+        public static void OpenWindow(Window? owner = null) => OpenWindow(owner, null);
+
+        internal static void OpenWindow(Window? owner, Section? section)
         {
             Dispatcher.UIThread.Post(async () =>
             {
-                if (!ScreenBrightnessService.IsFeatureActive)
-                {
-                    bool accepted = await ScreenBrightnessService.ShowDisclaimerDialogAsync(owner);
-                    if (!accepted) return;
-                }
+                // Asks the safety question only the first time ever.
+                if (!await ScreenBrightnessService.EnsureEnabledAsync(owner)) return;
 
-                if (_instance != null)
+                if (_instance == null)
                 {
-                    if (_instance.WindowState == WindowState.Minimized)
-                    {
-                        _instance.WindowState = WindowState.Normal;
-                    }
-                    _instance.Activate();
-                    _instance.Focus();
-                    return;
-                }
-
-                _instance = new ScreenBrightnessWindow();
-                if (owner != null && owner.IsVisible)
-                {
-                    _instance.Show(owner);
+                    _instance = new ScreenBrightnessWindow();
+                    if (owner != null && owner.IsVisible) _instance.Show(owner);
+                    else _instance.Show();
                 }
                 else
                 {
-                    _instance.Show();
+                    if (_instance.WindowState == WindowState.Minimized) _instance.WindowState = WindowState.Normal;
+                    _instance.Activate();
+                    _instance.Focus();
                 }
+                if (section is Section s) _instance._tabs.SelectedIndex = (int)s;
             });
         }
+
+        private static ScrollViewer TabPage(params Control[] children)
+        {
+            var stack = new StackPanel { Spacing = 14, Margin = new Thickness(0, 12, 14, 4) };
+            foreach (var child in children) stack.Children.Add(child);
+            return new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = stack };
+        }
+
+        private static StackPanel WithHelp(Control control, string help) => new()
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children = { control, CreateHelpBadge(help) }
+        };
+
+        internal const string ContrastFollowsHelp = "On: one slider moves brightness and contrast together, on every screen. Off: each screen gets its own contrast slider. Each screen also has this option for just that screen.";
+        private const string KeepGapHelp = "On: the All screens slider and the Brighter / Darker keys move every screen together and keep the difference between them (for example Screen A stays 15% brighter than Screen B). The difference shrinks at 0% and 100%. Off: the keys change only the screen under the mouse.";
 
         private void BuildUi()
         {
@@ -231,7 +261,7 @@ namespace KeyPulse
             {
                 ColumnDefinitions = new ColumnDefinitions("*,Auto"),
                 ColumnSpacing = 16,
-                Margin = new Thickness(0, 0, 0, 14)
+                Margin = new Thickness(0, 0, 0, 8)
             };
 
             var titleStack = new StackPanel
@@ -250,30 +280,33 @@ namespace KeyPulse
             Grid.SetColumn(titleStack, 0);
             headerGrid.Children.Add(titleStack);
 
-            var topButtons = new StackPanel
+            var trayOverlayBtn = new Button
             {
-                Orientation = Orientation.Horizontal,
-                Spacing = 8,
-                VerticalAlignment = VerticalAlignment.Center,
-                HorizontalAlignment = HorizontalAlignment.Right
+                Content = "Open brightness slider",
+                Classes = { "Secondary" },
+                Padding = new Thickness(10, 5),
+                FontSize = 11.5,
+                VerticalAlignment = VerticalAlignment.Center
             };
-
-
-            Grid.SetColumn(topButtons, 1);
-            headerGrid.Children.Add(topButtons);
-            Grid.SetRow(headerGrid, 0);
-            rootGrid.Children.Add(headerGrid);
-
-            var scroll = new ScrollViewer
+            ToolTip.SetTip(trayOverlayBtn, "Opens the small brightness slider next to the clock.");
+            trayOverlayBtn.Click += (_, _) =>
             {
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+                Program.PlaySound("click");
+                ScreenBrightnessOverlayWindow.ShowOverlay();
             };
+            Grid.SetColumn(trayOverlayBtn, 1);
+            headerGrid.Children.Add(trayOverlayBtn);
 
-            var contentStack = new StackPanel
+            _takenHotkeysText = new TextBlock
             {
-                Spacing = 14,
-                Margin = new Thickness(0, 0, 6, 0)
+                FontSize = 12,
+                FontWeight = FontWeight.SemiBold,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 8),
+                Foreground = ScreenBrightnessOverlayWindow.AppBrush("AppDangerBrush", "#F87171")
             };
+            UpdateTakenHotkeysText();
+            rootGrid.Children.Add(new StackPanel { Children = { headerGrid, _takenHotkeysText } });
 
             var globalBar = new Border
             {
@@ -282,11 +315,6 @@ namespace KeyPulse
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(14, 10)
-            };
-
-            var globalBarGrid = new Grid
-            {
-                ColumnDefinitions = new ColumnDefinitions("*,Auto")
             };
 
             var globalLockRow = new StackPanel
@@ -298,25 +326,23 @@ namespace KeyPulse
 
             _globalLockCheck = new CheckBox
             {
-                Content = "Sync Brightness & Contrast (1:1 ratio)",
+                Content = "Contrast follows brightness",
                 IsChecked = cfg.GlobalLockBrightnessContrast,
                 FontWeight = FontWeight.SemiBold,
-                FontSize = 12.5,
-                TabIndex = 4
+                FontSize = 12.5
             };
-            ToolTip.SetTip(_globalLockCheck, "When enabled, moving a Brightness slider automatically sets Contrast to the same percentage on all displays. Uncheck to adjust Contrast independently.");
+            ToolTip.SetTip(_globalLockCheck, ContrastFollowsHelp);
             _globalLockCheck.IsCheckedChanged += OnGlobalLockChanged;
-            globalLockRow.Children.Add(_globalLockCheck);
+            globalLockRow.Children.Add(WithHelp(_globalLockCheck, ContrastFollowsHelp));
 
             _lockDifferentialCheck = new CheckBox
             {
                 Content = "Keep the gap between screens",
                 IsChecked = cfg.LockMonitorDifferential,
                 FontWeight = FontWeight.SemiBold,
-                FontSize = 12.5,
-                TabIndex = 5
+                FontSize = 12.5
             };
-            ToolTip.SetTip(_lockDifferentialCheck, "On: the All screens slider and the Brighter / Darker keys move every screen together and keep the gap between them (e.g. Screen A stays 15% brighter than Screen B). Off: the keys change only the screen under the mouse.");
+            ToolTip.SetTip(_lockDifferentialCheck, KeepGapHelp);
             _lockDifferentialCheck.IsCheckedChanged += (s, e) =>
             {
                 if (_suppressDifferentialCheckEvent) return;
@@ -327,61 +353,9 @@ namespace KeyPulse
                     ? "Keeping the gap between screens."
                     : "Not keeping the gap: Brighter / Darker change only the screen under the mouse.", true);
             };
-            globalLockRow.Children.Add(_lockDifferentialCheck);
-            globalLockRow.Children.Add(CreateHelpBadge("Keep the gap between screens: moving all screens together keeps their difference (it shrinks naturally at 0% or 100%).\nSync Brightness & Contrast: keeps Contrast matched to Brightness at 1:1."));
-
-            Grid.SetColumn(globalLockRow, 0);
-            globalBarGrid.Children.Add(globalLockRow);
-
-            var globalBarButtons = new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
-                Spacing = 8,
-                VerticalAlignment = VerticalAlignment.Center
-            };
-
-            var trayOverlayBtn = new Button
-            {
-                Content = "Open brightness slider",
-                Classes = { "Secondary" },
-                Padding = new Thickness(10, 5),
-                FontSize = 11.5,
-                TabIndex = 5
-            };
-            ToolTip.SetTip(trayOverlayBtn, "Opens the small brightness slider next to the clock.");
-            trayOverlayBtn.Click += (_, _) =>
-            {
-                Program.PlaySound("click");
-                ScreenBrightnessOverlayWindow.ShowOverlay();
-            };
-            globalBarButtons.Children.Add(trayOverlayBtn);
-
-            var restoreDefaultsBtn = new Button
-            {
-                Content = "Restore Defaults",
-                Classes = { "Secondary" },
-                Padding = new Thickness(10, 5),
-                FontSize = 11.5,
-                TabIndex = 6
-            };
-            ToolTip.SetTip(restoreDefaultsBtn, "Reset all screen nicknames, sync settings, and brightness presets back to their original factory defaults.");
-            restoreDefaultsBtn.Click += OnRestoreDefaultsClick;
-            globalBarButtons.Children.Add(restoreDefaultsBtn);
-
-            Grid.SetColumn(globalBarButtons, 1);
-            globalBarGrid.Children.Add(globalBarButtons);
-
-            globalBar.Child = globalBarGrid;
-            _takenHotkeysText = new TextBlock
-            {
-                FontSize = 12,
-                FontWeight = FontWeight.SemiBold,
-                TextWrapping = TextWrapping.Wrap,
-                Foreground = ScreenBrightnessOverlayWindow.AppBrush("AppDangerBrush", "#F87171")
-            };
-            UpdateTakenHotkeysText();
-            contentStack.Children.Add(_takenHotkeysText);
-            contentStack.Children.Add(globalBar);
+            _gapGroup = WithHelp(_lockDifferentialCheck, KeepGapHelp);
+            globalLockRow.Children.Add(_gapGroup);
+            globalBar.Child = globalLockRow;
 
             _masterBar = new Border
             {
@@ -446,7 +420,6 @@ namespace KeyPulse
                 VerticalAlignment = VerticalAlignment.Center,
                 Cursor = new Cursor(StandardCursorType.Hand)
             };
-            ToolTip.SetTip(_masterMinusBtn, $"Step all displays down by {initialDelta}% (maintains differential gap)");
             _masterMinusBtn.Click += (_, _) =>
             {
                 Program.PlaySound("click");
@@ -467,7 +440,8 @@ namespace KeyPulse
                 IsSnapToTickEnabled = true,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            ToolTip.SetTip(_masterSlider, "Drag to adjust all displays together while maintaining their relative brightness differential.");
+            ToolTip.SetTip(_masterSlider, "Moves every screen together and keeps the differences between them.");
+            Avalonia.Automation.AutomationProperties.SetName(_masterSlider, "Brightness, all screens");
             _masterSlider.AddHandler(InputElement.PointerPressedEvent, (_, _) =>
             {
                 _isUserDraggingMaster = true;
@@ -640,7 +614,7 @@ namespace KeyPulse
                 VerticalAlignment = VerticalAlignment.Center,
                 Cursor = new Cursor(StandardCursorType.Hand)
             };
-            ToolTip.SetTip(_masterPlusBtn, $"Step all displays up by {initialDelta}% (maintains differential gap)");
+            UpdateStepTips(initialDelta);
             _masterPlusBtn.Click += (_, _) =>
             {
                 Program.PlaySound("click");
@@ -665,8 +639,6 @@ namespace KeyPulse
             masterGrid.Children.Add(_masterValueText);
 
             _masterBar.Child = masterGrid;
-            contentStack.Children.Add(_masterBar);
-
             _containersGrid = new Grid
             {
                 ColumnDefinitions = new ColumnDefinitions("*"),
@@ -692,13 +664,6 @@ namespace KeyPulse
             }
 
             UpdateVisibleScreenContainers(initialStates);
-            contentStack.Children.Add(_containersGrid);
-
-            contentStack.Children.Add(CreateShortcutsPanel());
-
-            var directHotkeysBorder = CreateDirectHotkeysPanel(cfg);
-            contentStack.Children.Add(directHotkeysBorder);
-
             var presetsPanelBorder = new Border
             {
                 Background = ScreenBrightnessOverlayWindow.AppBrush("AppPanelBrush", "#111827"),
@@ -725,7 +690,7 @@ namespace KeyPulse
             });
             presetsTitleStack.Children.Add(new TextBlock
             {
-                Text = "Saved brightness levels. Next / Previous preset go through the presets marked \"Include in shortcut cycle\", lowest first. Pin up to 3 to the tray menu.",
+                Text = "Saved brightness levels. Next / Previous preset go through the presets marked \"Use in Next / Previous\", darkest first. Up to 3 can be in the tray menu.",
                 FontSize = 11.5,
                 Foreground = ScreenBrightnessOverlayWindow.AppBrush("AppTextMutedBrush", "#94A3B8"),
                 TextWrapping = TextWrapping.Wrap
@@ -742,13 +707,12 @@ namespace KeyPulse
 
             var addPresetBtn = new Button
             {
-                Content = "+ Add New Preset",
+                Content = "+ Add preset",
                 Classes = { "Primary" },
                 Padding = new Thickness(12, 6),
-                FontSize = 12,
-                TabIndex = 7
+                FontSize = 12
             };
-            ToolTip.SetTip(addPresetBtn, "Create a new brightness preset with custom display levels and optional shortcut key.");
+            ToolTip.SetTip(addPresetBtn, "Adds a preset with every screen at 50%. Change the levels below; set its key in the Shortcuts tab.");
             addPresetBtn.Click += OnAddNewPreset;
             addPresetButtons.Children.Add(addPresetBtn);
 
@@ -761,18 +725,33 @@ namespace KeyPulse
             presetsStack.Children.Add(_profilesStack);
 
             presetsPanelBorder.Child = presetsStack;
-            contentStack.Children.Add(presetsPanelBorder);
-            contentStack.Children.Add(CreateAdvancedSection(cfg));
-
-            scroll.Content = contentStack;
-            Grid.SetRow(scroll, 1);
-            rootGrid.Children.Add(scroll);
+            _tabs = new TabControl { Padding = new Thickness(0) };
+            void AddTab(Section section, Control page) => _tabs.Items.Add(new TabItem
+            {
+                Header = section.ToString(),
+                FontSize = 15,
+                MinHeight = 40,
+                Content = page
+            });
+            AddTab(Section.Screens, TabPage(globalBar, _masterBar, _containersGrid));
+            AddTab(Section.Presets, TabPage(presetsPanelBorder));
+            AddTab(Section.Shortcuts, TabPage(CreateShortcutsPanel(), CreateDirectHotkeysPanel(cfg)));
+            AddTab(Section.Advanced, TabPage(CreateAdvancedSection(cfg)));
+            _tabs.SelectedIndex = Math.Clamp(_initialTab, 0, _tabs.Items.Count - 1);
+            Grid.SetRow(_tabs, 1);
+            rootGrid.Children.Add(_tabs);
 
             var footerGrid = new Grid
             {
-                ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+                ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto"),
+                ColumnSpacing = 12,
                 Margin = new Thickness(0, 12, 0, 0)
             };
+
+            var resetBtn = new Button { Content = "Reset…", Classes = { "Secondary" }, Padding = new Thickness(14, 7) };
+            ToolTip.SetTip(resetBtn, "Puts screen names, levels, presets, keys and Focus Mode back to their defaults. Asks first.");
+            resetBtn.Click += OnRestoreDefaultsClick;
+            footerGrid.Children.Add(resetBtn);
 
             _statusText = new TextBlock
             {
@@ -781,19 +760,32 @@ namespace KeyPulse
                 Foreground = ScreenBrightnessOverlayWindow.AppBrush("AppTextMutedBrush", "#94A3B8"),
                 VerticalAlignment = VerticalAlignment.Center
             };
-            Grid.SetColumn(_statusText, 0);
+            _statusText.TextWrapping = TextWrapping.Wrap;
+            Avalonia.Automation.AutomationProperties.SetLiveSetting(_statusText, Avalonia.Automation.AutomationLiveSetting.Polite);
+            Grid.SetColumn(_statusText, 1);
             footerGrid.Children.Add(_statusText);
+
+            _undoBtn = new Button { Content = "Undo delete", Classes = { "Secondary" }, Padding = new Thickness(14, 7), IsVisible = false };
+            _undoBtn.Click += (_, _) =>
+            {
+                var undo = _undoAction;
+                HideUndo();
+                undo?.Invoke();
+            };
+            _undoTimer.Tick += (_, _) => HideUndo();
+            _trayRefreshTimer.Tick += (_, _) => { _trayRefreshTimer.Stop(); App.UpdateTrayQuickActions(null); };
+            Grid.SetColumn(_undoBtn, 2);
+            footerGrid.Children.Add(_undoBtn);
 
             var closeBtn = new Button
             {
                 Content = "Close",
                 Classes = { "Secondary" },
                 MinWidth = 90,
-                Padding = new Thickness(14, 7),
-                TabIndex = 20
+                Padding = new Thickness(14, 7)
             };
             closeBtn.Click += (_, _) => Close();
-            Grid.SetColumn(closeBtn, 1);
+            Grid.SetColumn(closeBtn, 3);
             footerGrid.Children.Add(closeBtn);
 
             Grid.SetRow(footerGrid, 2);
@@ -804,113 +796,40 @@ namespace KeyPulse
             RenderDirectHotkeysList();
         }
 
-        private async Task<bool> ConfirmActionAsync(string title, string message, string confirmButtonText)
+        private Task<bool> ConfirmActionAsync(string title, string message, string confirmButtonText) =>
+            ConfirmDialog.ShowAsync(this, title, message, confirmButtonText);
+
+        private void OfferUndo(Action undo)
         {
-            var tcs = new TaskCompletionSource<bool>();
-            var dlg = new Window
-            {
-                Title = title,
-                Width = 440,
-                SizeToContent = SizeToContent.Height,
-                CanResize = false,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                Icon = Icon,
-                Background = ScreenBrightnessOverlayWindow.AppBrush("AppSurfaceBrush", "#101827")
-            };
+            _undoAction = undo;
+            _undoBtn.IsVisible = true;
+            _undoTimer.Stop();
+            _undoTimer.Start();
+        }
 
-            var root = new StackPanel { Margin = new Thickness(20), Spacing = 14 };
-            root.Children.Add(new TextBlock
-            {
-                Text = title,
-                FontWeight = FontWeight.Bold,
-                FontSize = 16,
-                Foreground = ScreenBrightnessOverlayWindow.AppBrush("AppTextPrimaryBrush", "#F8FAFC")
-            });
-            root.Children.Add(new TextBlock
-            {
-                Text = message,
-                TextWrapping = TextWrapping.Wrap,
-                FontSize = 13,
-                Foreground = ScreenBrightnessOverlayWindow.AppBrush("AppTextPrimaryBrush", "#E2E8F0")
-            });
+        private void HideUndo()
+        {
+            _undoTimer.Stop();
+            _undoAction = null;
+            _undoBtn.IsVisible = false;
+        }
 
-            var btnRow = new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
-                HorizontalAlignment = HorizontalAlignment.Right,
-                Spacing = 10,
-                Margin = new Thickness(0, 6, 0, 0)
-            };
-
-            var cancelBtn = new Button
-            {
-                Content = "Cancel",
-                Classes = { "Secondary" },
-                MinWidth = 90
-            };
-            cancelBtn.Click += (_, _) =>
-            {
-                tcs.TrySetResult(false);
-                dlg.Close();
-            };
-
-            var confirmBtn = new Button
-            {
-                Content = confirmButtonText,
-                Classes = { "Danger" },
-                MinWidth = 120
-            };
-            confirmBtn.Click += (_, _) =>
-            {
-                tcs.TrySetResult(true);
-                dlg.Close();
-            };
-
-            dlg.KeyDown += (_, ke) =>
-            {
-                if (ke.Key == Key.Escape)
-                {
-                    ke.Handled = true;
-                    tcs.TrySetResult(false);
-                    dlg.Close();
-                }
-                else if (ke.Key == Key.Enter)
-                {
-                    ke.Handled = true;
-                    tcs.TrySetResult(true);
-                    dlg.Close();
-                }
-            };
-            dlg.Closed += (_, _) => tcs.TrySetResult(false);
-
-            btnRow.Children.Add(cancelBtn);
-            btnRow.Children.Add(confirmBtn);
-            root.Children.Add(btnRow);
-            dlg.Content = root;
-
-            if (IsVisible)
-            {
-                await dlg.ShowDialog(this);
-            }
-            else
-            {
-                dlg.WindowStartupLocation = WindowStartupLocation.CenterScreen;
-                dlg.Show();
-            }
-
-            return await tcs.Task;
+        private void UpdateStepTips(int delta)
+        {
+            if (_masterMinusBtn != null) ToolTip.SetTip(_masterMinusBtn, $"All screens {delta}% darker. The difference between them stays.");
+            if (_masterPlusBtn != null) ToolTip.SetTip(_masterPlusBtn, $"All screens {delta}% brighter. The difference between them stays.");
         }
 
         private async void OnRestoreDefaultsClick(object? sender, RoutedEventArgs e)
         {
             Program.PlaySound("click");
             bool confirmed = await ConfirmActionAsync(
-                "Restore Default Brightness Settings",
-                "Reset all screen nicknames, brightness/contrast sync toggles, and shortcut presets back to their original factory defaults?\n\n• Sync Brightness & Contrast: On\n• Default levels: 50% across Screen A, B, C\n• Default presets: Night / Low (25%), Balanced (50%), Daylight / Competitive (75%)",
-                "Restore Defaults");
+                "Reset brightness settings?",
+                "Screen names, presets, brightness keys, screen shortcuts and Focus Mode go back to their defaults.\n\n• Levels: 50% on every screen\n• Presets: Night / Low (25%), Balanced (50%), Bright (75%)\n\nYour own presets and screen shortcuts are deleted. Brightness control stays on, and your crosshair settings are kept.",
+                "Reset");
             if (!confirmed) return;
 
-            var cfg = ScreenBrightnessService.ResetToDefaults();
+            var cfg = ScreenBrightnessService.ResetOptionsToDefaults();
             _suppressGlobalLockEvent = true;
             _globalLockCheck.IsChecked = cfg.GlobalLockBrightnessContrast;
             _suppressGlobalLockEvent = false;
@@ -928,10 +847,12 @@ namespace KeyPulse
             _lockDifferentialCheck.IsChecked = cfg.LockMonitorDifferential;
             _suppressDifferentialCheckEvent = false;
 
+            HideUndo();
+            SyncAdvancedFromConfig(cfg);
             RenderProfilesList();
             RenderDirectHotkeysList();
             Program.PlaySound("click");
-            SetStatus("✓ Restored default Screen Brightness settings and presets.", true);
+            SetStatus("✓ Brightness settings are back to their defaults.", true);
         }
 
         private void OnGlobalLockChanged(object? sender, RoutedEventArgs e)
@@ -972,8 +893,8 @@ namespace KeyPulse
             ScreenBrightnessService.NotifyStateChanged();
 
             SetStatus(lockAll
-                ? "Synced Brightness & Contrast together across all screens."
-                : "Unlocked independent Brightness & Contrast sliders.", true);
+                ? "Contrast follows brightness on every screen."
+                : "Contrast has its own slider on every screen.", true);
         }
 
         private Border CreateDirectHotkeysPanel(ScreenBrightnessConfig cfg)
@@ -1005,7 +926,7 @@ namespace KeyPulse
             });
             titleStack.Children.Add(new TextBlock
             {
-                Text = "Jump one screen (or all screens) straight to a level, e.g. Screen A to 70%. Pick the key in Shortcuts above.",
+                Text = "Jump one screen (or all screens) straight to a level, e.g. Screen A to 70%. Pick the key in the list above.",
                 FontSize = 11.5,
                 Foreground = ScreenBrightnessOverlayWindow.AppBrush("AppTextMutedBrush", "#94A3B8"),
                 TextWrapping = TextWrapping.Wrap
@@ -1020,7 +941,7 @@ namespace KeyPulse
                 Padding = new Thickness(12, 6),
                 FontSize = 12
             };
-            ToolTip.SetTip(addBtn, "Add a new direct shortcut key for a specific display or all displays.");
+            ToolTip.SetTip(addBtn, "Adds a shortcut that jumps one screen, or all screens, to a level you choose.");
             addBtn.Click += (_, _) =>
             {
                 Program.PlaySound("click");
@@ -1036,7 +957,7 @@ namespace KeyPulse
                 });
                 ScreenBrightnessService.SaveConfig(currentCfg);
                 RenderDirectHotkeysList();
-                SetStatus("Added new instant screen level hotkey. Press keys in the Shortcut box to record your combo.", true);
+                SetStatus("Added a screen shortcut. Choose its screen and level here, and its key in the list above.", true);
             };
             Grid.SetColumn(addBtn, 1);
             headerGrid.Children.Add(addBtn);
@@ -1105,9 +1026,9 @@ namespace KeyPulse
             live.Brightness = dh.Brightness;
             live.Contrast = dh.Contrast;
             live.LockRatio = dh.LockRatio;
-            live.Hotkey = dh.Hotkey;
             ScreenBrightnessService.SaveConfig(cfg);
             _directHotkeysSignature = ScreenBrightnessListReconciler.ComputeDirectHotkeysSignature(ScreenBrightnessService.LoadConfig());
+            RenderShortcutsTable(); // its label names the screen and the level
         }
 
         /// <summary>
@@ -1138,6 +1059,7 @@ namespace KeyPulse
             ScreenBrightnessService.SaveConfig(cfg);
 
             string id = entry.Id;
+            _tabs.SelectedIndex = (int)Section.Shortcuts;
             RenderDirectHotkeysList();
             RenderShortcutsTable(force: true);
             Dispatcher.UIThread.Post(() =>
@@ -1151,13 +1073,29 @@ namespace KeyPulse
             SetStatus($"Press the shortcut for {screenName} now. It will set only {screenName} to {b}% brightness / {c}% contrast (change the level under Screen shortcuts).", true);
         }
 
-        private static void RemoveDirectHotkey(string id)
+        private void RemoveDirectHotkey(string id)
         {
             var cfg = ScreenBrightnessService.LoadConfig();
-            if (cfg.DirectHotkeys.RemoveAll(d => d.Id == id) > 0)
+            int index = cfg.DirectHotkeys.FindIndex(d => d.Id == id);
+            if (index < 0) return;
+            var removed = cfg.DirectHotkeys[index];
+            cfg.DirectHotkeys.RemoveAt(index);
+            ScreenBrightnessService.SaveConfig(cfg);
+            ScreenBrightnessService.RegisterBrightnessHotkeys();
+            RenderDirectHotkeysList();
+            SetStatus($"Deleted \"{removed.Name}\".", true);
+            OfferUndo(() =>
             {
-                ScreenBrightnessService.SaveConfig(cfg);
-            }
+                var current = ScreenBrightnessService.LoadConfig();
+                if (current.DirectHotkeys.Any(d => d.Id == removed.Id)) return;
+                // Its key may have been given to something else in the meantime.
+                if (BrightnessShortcuts.BuildRows(current).Any(r => ShortcutRules.ContainsCombo(r.Keys, removed.Hotkey))) removed.Hotkey = string.Empty;
+                current.DirectHotkeys.Insert(Math.Min(index, current.DirectHotkeys.Count), removed);
+                ScreenBrightnessService.SaveConfig(current);
+                ScreenBrightnessService.RegisterBrightnessHotkeys();
+                RenderDirectHotkeysList();
+                SetStatus($"\"{removed.Name}\" is back.", true);
+            });
         }
 
         private Border CreateDirectHotkeyRow(ScreenDirectHotkey dh, ScreenBrightnessConfig cfg, int index)
@@ -1185,37 +1123,33 @@ namespace KeyPulse
             };
             targetStack.Children.Add(new TextBlock
             {
-                Text = "Target Screen:",
+                Text = "Screen:",
                 FontSize = 11,
                 FontWeight = FontWeight.SemiBold,
                 Foreground = ScreenBrightnessOverlayWindow.AppBrush("AppTextMutedBrush", "#94A3B8")
             });
 
-            var screenNames = new List<string> { "All Displays" };
-            for (int i = 0; i < ScreenBrightnessService.MaxScreens; i++)
-            {
-                var sCfg = cfg.Screens.FirstOrDefault(s => s.SlotIndex == i);
-                string slotTitle = ScreenBrightnessService.DefaultSlotName(i);
-                if (sCfg != null && !string.IsNullOrWhiteSpace(sCfg.CustomNickname) &&
-                    !string.Equals(sCfg.CustomNickname, slotTitle, StringComparison.OrdinalIgnoreCase))
-                {
-                    slotTitle = sCfg.CustomNickname;
-                }
-                screenNames.Add(slotTitle);
-            }
+            // Only screens that are plugged in, plus the saved one, so an unplugged screen is not silently changed.
+            var choices = new List<(int Slot, string Label)> { (-1, "All screens") };
+            var connected = ScreenBrightnessService.GetConnectedSlotIndices(cfg);
+            foreach (int slot in connected) choices.Add((slot, ScreenBrightnessListReconciler.GetSlotTitle(cfg, slot)));
+            if (dh.TargetSlotIndex >= 0 && !connected.Contains(dh.TargetSlotIndex))
+                choices.Add((dh.TargetSlotIndex, ScreenBrightnessListReconciler.GetSlotTitle(cfg, dh.TargetSlotIndex) + " (not connected)"));
 
             var targetCombo = new ComboBox
             {
-                ItemsSource = screenNames.ToArray(),
-                SelectedIndex = dh.TargetSlotIndex < 0 ? 0 : Math.Clamp(dh.TargetSlotIndex + 1, 0, screenNames.Count - 1),
+                ItemsSource = choices.Select(x => x.Label).ToArray(),
+                SelectedIndex = Math.Max(0, choices.FindIndex(x => x.Slot == dh.TargetSlotIndex)),
                 Width = 140,
                 FontSize = 11.5,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            ToolTip.SetTip(targetCombo, "Select which display this hotkey controls (or All Displays).");
+            ToolTip.SetTip(targetCombo, "The screen this shortcut changes, or all of them.");
+            Avalonia.Automation.AutomationProperties.SetName(targetCombo, "Screen for this shortcut");
             targetCombo.SelectionChanged += (_, _) =>
             {
-                dh.TargetSlotIndex = targetCombo.SelectedIndex == 0 ? -1 : targetCombo.SelectedIndex - 1;
+                if (targetCombo.SelectedIndex < 0) return;
+                dh.TargetSlotIndex = choices[targetCombo.SelectedIndex].Slot;
                 PersistDirectHotkey(dh);
             };
             targetStack.Children.Add(targetCombo);
@@ -1249,6 +1183,7 @@ namespace KeyPulse
                 Width = 100,
                 VerticalAlignment = VerticalAlignment.Center
             };
+            Avalonia.Automation.AutomationProperties.SetName(bSlider, "Brightness for this key");
             var bVal = new TextBlock
             {
                 Text = $"{dh.Brightness}%",
@@ -1271,7 +1206,7 @@ namespace KeyPulse
             };
             var lockChk = new CheckBox
             {
-                Content = "Sync Contrast",
+                Content = "Contrast follows",
                 IsChecked = dh.LockRatio,
                 FontSize = 11,
                 FontWeight = FontWeight.SemiBold,
@@ -1293,6 +1228,7 @@ namespace KeyPulse
                 Opacity = dh.LockRatio ? 0.35 : 1.0,
                 VerticalAlignment = VerticalAlignment.Center
             };
+            Avalonia.Automation.AutomationProperties.SetName(cSlider, "Contrast for this key");
             var cVal = new TextBlock
             {
                 Text = $"{dh.Contrast}%",
@@ -1303,10 +1239,28 @@ namespace KeyPulse
                 Opacity = dh.LockRatio ? 0.35 : 1.0,
                 VerticalAlignment = VerticalAlignment.Center
             };
+            // UX audit #10: while a slider is dragged only the label changes; the setting is saved once
+            // on release (keyboard steps still save each step). Saving on every tick wrote the whole
+            // brightness file on the UI thread dozens of times per drag.
+            bool directSliderDragging = false;
+            void EndDirectSliderDrag()
+            {
+                if (!directSliderDragging) return;
+                directSliderDragging = false;
+                PersistDirectHotkey(dh);
+            }
+            foreach (var s in new[] { bSlider, cSlider })
+            {
+                s.AddHandler(InputElement.PointerPressedEvent, (_, _) => directSliderDragging = true, RoutingStrategies.Tunnel);
+                s.AddHandler(InputElement.PointerReleasedEvent, (_, _) => EndDirectSliderDrag(), RoutingStrategies.Tunnel);
+                s.AddHandler(InputElement.PointerCaptureLostEvent, (_, _) => EndDirectSliderDrag(), RoutingStrategies.Tunnel);
+            }
+
             bSlider.PropertyChanged += (_, pe) =>
             {
                 if (pe.Property != RangeBase.ValueProperty) return;
                 int val = (int)Math.Round(bSlider.Value);
+                if (val == dh.Brightness && !(dh.LockRatio && val != dh.Contrast)) return;
                 dh.Brightness = val;
                 bVal.Text = $"{val}%";
                 if (dh.LockRatio)
@@ -1315,15 +1269,16 @@ namespace KeyPulse
                     cSlider.Value = val;
                     cVal.Text = $"{val}%";
                 }
-                PersistDirectHotkey(dh);
+                if (!directSliderDragging) PersistDirectHotkey(dh);
             };
             cSlider.PropertyChanged += (_, pe) =>
             {
                 if (pe.Property != RangeBase.ValueProperty || dh.LockRatio) return;
                 int val = (int)Math.Round(cSlider.Value);
+                if (val == dh.Contrast) return;
                 dh.Contrast = val;
                 cVal.Text = $"{val}%";
-                PersistDirectHotkey(dh);
+                if (!directSliderDragging) PersistDirectHotkey(dh);
             };
             lockChk.IsCheckedChanged += (_, _) =>
             {
@@ -1339,6 +1294,7 @@ namespace KeyPulse
                 }
                 PersistDirectHotkey(dh);
             };
+            ToolTip.SetTip(lockChk, "On: this shortcut sets contrast to the same level as brightness. Off: choose its own contrast level.");
             cStack.Children.Add(lockChk);
             cRow.Children.Add(cSlider);
             cRow.Children.Add(cVal);
@@ -1378,12 +1334,12 @@ namespace KeyPulse
                 FontSize = 11.5,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            ToolTip.SetTip(applyBtn, "Apply these brightness & contrast levels right now.");
+            ToolTip.SetTip(applyBtn, "Uses these levels right now, to try them.");
             applyBtn.Click += (_, _) =>
             {
                 Program.PlaySound("click");
                 ScreenBrightnessService.TriggerDirectHotkey(dh);
-                SetStatus($"Applied instant preset ({dh.Brightness}%).", true);
+                SetStatus($"Applied {dh.Brightness}%.", true);
             };
             Grid.SetColumn(applyBtn, 4);
             grid.Children.Add(applyBtn);
@@ -1396,14 +1352,12 @@ namespace KeyPulse
                 FontSize = 11,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            ToolTip.SetTip(delBtn, "Delete this instant hotkey.");
+            Avalonia.Automation.AutomationProperties.SetName(delBtn, "Delete this screen shortcut");
+            ToolTip.SetTip(delBtn, "Delete this screen shortcut. You can undo it for a few seconds.");
             delBtn.Click += (_, _) =>
             {
                 Program.PlaySound("click");
                 RemoveDirectHotkey(dh.Id);
-                ScreenBrightnessService.RegisterBrightnessHotkeys();
-                RenderDirectHotkeysList();
-                SetStatus("Deleted instant hotkey.", true);
             };
             Grid.SetColumn(delBtn, 5);
             grid.Children.Add(delBtn);
@@ -1412,110 +1366,106 @@ namespace KeyPulse
             return card;
         }
 
-        public static void AttachHotkeyRecorder(TextBox box, Action<string> onUpdated)
+        /// <summary>
+        /// Makes a box record a shortcut: the first whole, allowed shortcut is handed to <paramref name="onCaptured"/>.
+        /// Esc leaves the saved key alone, Delete / Backspace on their own remove it, and anything unfinished or not
+        /// allowed is never saved.
+        /// </summary>
+        private void AttachHotkeyRecorder(TextBox box, TextBlock errorText, Func<string> savedKeys, Action<string> onCaptured)
         {
-            Action<int, bool, bool, bool, bool> rawHandler = (vk, ctrl, alt, shift, win) =>
+            var session = new ShortcutCaptureSession();
+            box.IsReadOnly = true; // keys are recorded, never typed
+
+            void ShowSaved() => box.Text = savedKeys();
+            void ShowError(string? error)
             {
-                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                errorText.Text = error ?? string.Empty;
+                errorText.IsVisible = error != null;
+            }
+
+            void Handle(ShortcutCaptureResult result)
+            {
+                switch (result.Kind)
                 {
-                    if (!box.IsFocused) return;
-                    if (vk == 0x1B || vk == 0x08 || vk == 0x2E)
-                    {
-                        box.Text = string.Empty;
-                        onUpdated(string.Empty);
+                    case ShortcutCaptureKind.Partial:
+                        ShowError(null);
+                        box.Text = result.Text;
                         return;
-                    }
-                    if (vk == 0x09) return;
+                    case ShortcutCaptureKind.Revert:
+                        ShowSaved();
+                        return;
+                    case ShortcutCaptureKind.Complete:
+                        // A held key repeats: the same shortcut again is not a new choice.
+                        var error = result.Text == savedKeys() ? null : BrightnessShortcuts.CheckNewKey(result.Text);
+                        ShowError(error == null ? null : $"{result.Text}: {error}");
+                        if (error == null && result.Text != savedKeys()) onCaptured(result.Text);
+                        ShowSaved();
+                        return;
+                }
+            }
 
-                    var parts = new List<string>();
-                    if (ctrl) parts.Add("Ctrl");
-                    if (alt) parts.Add("Alt");
-                    if (shift) parts.Add("Shift");
-                    if (win) parts.Add("Win");
-
-                    bool isModifierOnly = (vk == 0x10 || vk == 0x11 || vk == 0x12 || vk == 0x5B || vk == 0x5C ||
-                                           vk == 0xA0 || vk == 0xA1 || vk == 0xA2 || vk == 0xA3 || vk == 0xA4 || vk == 0xA5);
-
-                    if (!isModifierOnly)
-                    {
-                        string keyName = HotkeyManager.VirtualKeyToName((uint)vk);
-                        if (!string.IsNullOrWhiteSpace(keyName))
-                        {
-                            parts.Add(keyName);
-                            string combo = string.Join("+", parts);
-                            box.Text = combo;
-                            onUpdated(combo);
-                        }
-                    }
-                    else if (parts.Count > 0)
-                    {
-                        box.Text = string.Join("+", parts) + "+";
-                    }
-                });
-            };
-
-            box.GotFocus += (_, _) =>
+            // KeyPulse's own registered keys never arrive as a key press (see HotkeyPressedDuringCapture).
+            void OnOwnHotkey(uint mods, uint vk) => Dispatcher.UIThread.Post(() =>
             {
-                HotkeyManager.OnRawKey += rawHandler;
+                if (box.IsFocused && IsActive) Handle(session.KeyDown(vk, mods));
+            });
+
+            bool recording = false;
+            void Start()
+            {
+                if (recording) return;
+                recording = true;
+                session.Reset();
+                HotkeyManager.HotkeyPressedDuringCapture += OnOwnHotkey;
                 HotkeyManager.EnableCaptureHook();
-            };
-
-            box.LostFocus += (_, _) =>
+            }
+            void Stop()
             {
-                HotkeyManager.OnRawKey -= rawHandler;
+                if (!recording) return;
+                recording = false;
+                HotkeyManager.HotkeyPressedDuringCapture -= OnOwnHotkey;
                 HotkeyManager.DisableCaptureHook();
-            };
+                ShowSaved();
+            }
+            void OnActivated(object? s, EventArgs e) { if (box.IsFocused) Start(); }
+            void OnDeactivated(object? s, EventArgs e) => Stop();
 
-            box.KeyDown += (s, e) =>
+            box.GotFocus += (_, _) => Start();
+            box.LostFocus += (_, _) => { Stop(); ShowError(null); };
+            box.AttachedToVisualTree += (_, _) => { Activated += OnActivated; Deactivated += OnDeactivated; };
+            box.DetachedFromVisualTree += (_, _) => { Stop(); Activated -= OnActivated; Deactivated -= OnDeactivated; };
+
+            // Tunnel: the text box itself would otherwise swallow keys such as Delete and the arrows.
+            box.AddHandler(KeyDownEvent, (_, e) =>
             {
-                if (e.Key == Key.Tab)
-                {
-                    e.Handled = false;
-                    return;
-                }
-
-                if (e.Key == Key.Escape || e.Key == Key.Delete || e.Key == Key.Back)
-                {
-                    box.Text = string.Empty;
-                    onUpdated(string.Empty);
-                    e.Handled = true;
-                    return;
-                }
-
-                var vk = (int)MainWindow.MapAvaloniaKeyToVirtualKey(e.Key);
-                if (vk != 0)
-                {
-                    var mods = e.KeyModifiers;
-                    var parts = new List<string>();
-                    if (mods.HasFlag(KeyModifiers.Control)) parts.Add("Ctrl");
-                    if (mods.HasFlag(KeyModifiers.Alt)) parts.Add("Alt");
-                    if (mods.HasFlag(KeyModifiers.Shift)) parts.Add("Shift");
-                    if (mods.HasFlag(KeyModifiers.Meta)) parts.Add("Win");
-
-                    bool isModifierOnly = (e.Key == Key.LeftCtrl || e.Key == Key.RightCtrl ||
-                        e.Key == Key.LeftAlt || e.Key == Key.RightAlt ||
-                        e.Key == Key.LeftShift || e.Key == Key.RightShift ||
-                        e.Key == Key.LWin || e.Key == Key.RWin);
-
-                    if (!isModifierOnly)
-                    {
-                        var keyName = HotkeyManager.VirtualKeyToName((uint)vk);
-                        if (!string.IsNullOrEmpty(keyName))
-                        {
-                            parts.Add(keyName);
-                            string combo = string.Join("+", parts);
-                            box.Text = combo;
-                            onUpdated(combo);
-                        }
-                    }
-                    else if (parts.Count > 0)
-                    {
-                        box.Text = string.Join("+", parts) + "+";
-                    }
-                }
-
+                bool plain = e.KeyModifiers == KeyModifiers.None;
+                if (e.Key == Key.Tab && (plain || e.KeyModifiers == KeyModifiers.Shift)) return;
                 e.Handled = true;
-            };
+
+                if (plain && e.Key == Key.Escape)
+                {
+                    Focus(); // leaving the box puts the saved key back
+                    return;
+                }
+                if (plain && (e.Key == Key.Delete || e.Key == Key.Back))
+                {
+                    ShowError(null);
+                    if (savedKeys().Length > 0) onCaptured(string.Empty);
+                    ShowSaved();
+                    return;
+                }
+
+                uint vk = ShortcutCaptureSession.VirtualKeyOf(e.Key);
+                if (vk == 0)
+                {
+                    ShowError($"KeyPulse can't use the \"{e.Key}\" key. Try another one.");
+                    return;
+                }
+                Handle(session.KeyDown(vk, ShortcutCaptureSession.ReadModifiers(e.KeyModifiers)));
+            }, RoutingStrategies.Tunnel);
+            box.AddHandler(KeyUpEvent, (_, e) =>
+                Handle(session.KeyUp(ShortcutCaptureSession.VirtualKeyOf(e.Key), ShortcutCaptureSession.ReadModifiers(e.KeyModifiers))),
+                RoutingStrategies.Tunnel);
         }
 
         private void OnAddNewPreset(object? sender, RoutedEventArgs e)
@@ -1726,13 +1676,13 @@ namespace KeyPulse
             t.BrightnessSlider.IsEnabled = enabled;
             t.BrightnessSlider.Opacity = enabled ? 1.0 : 0.35;
             t.BrightnessText.Opacity = enabled ? 1.0 : 0.35;
-            t.BrightnessText.Text = enabled ? $"{brightness}%" : "Untouched";
+            t.BrightnessText.Text = enabled ? $"{brightness}%" : "Not changed";
             if (t.ContrastSlider != null && t.ContrastText != null)
             {
                 t.ContrastSlider.IsEnabled = enabled;
                 t.ContrastSlider.Opacity = enabled ? 1.0 : 0.35;
                 t.ContrastText.Opacity = enabled ? 1.0 : 0.35;
-                t.ContrastText.Text = enabled ? $"{contrast}%" : "Untouched";
+                t.ContrastText.Text = enabled ? $"{contrast}%" : "Not changed";
             }
         }
 
@@ -1888,7 +1838,7 @@ namespace KeyPulse
                 IsVisible = view.IsActive,
                 Child = new TextBlock
                 {
-                    Text = "ACTIVE",
+                    Text = "In use",
                     FontSize = 10,
                     FontWeight = FontWeight.Bold,
                     Foreground = ScreenBrightnessOverlayWindow.AppBrush("AppOnAccentTextBrush", "#FFFFFF")
@@ -1930,12 +1880,12 @@ namespace KeyPulse
 
             var captureBtn = new Button
             {
-                Content = "Use Current Sliders",
+                Content = "Copy current levels",
                 Classes = { "Secondary" },
                 Padding = new Thickness(9, 5),
                 FontSize = 11.5
             };
-            ToolTip.SetTip(captureBtn, "Copy the current Screen A / B / C slider numbers into this preset.");
+            ToolTip.SetTip(captureBtn, "Puts the levels your screens have right now into this preset.");
             captureBtn.Click += (_, _) =>
             {
                 Program.PlaySound("click");
@@ -1954,7 +1904,7 @@ namespace KeyPulse
                 if (!saved) return;
                 ScreenBrightnessService.NotifyStateChanged();
                 RenderProfilesList();
-                SetStatus($"Updated \"{name}\" with current slider levels.", true);
+                SetStatus($"\"{name}\" now has the current levels.", true);
             };
             actionBtns.Children.Add(captureBtn);
 
@@ -1974,15 +1924,16 @@ namespace KeyPulse
                 if (target == null || before.Profiles.Count <= 1) return;
                 Program.PlaySound("click");
                 bool confirmed = await ConfirmActionAsync(
-                    "Delete Brightness Preset",
-                    $"Are you sure you want to delete the brightness preset \"{target.Name}\"?\n\nThis cannot be undone.",
-                    "Delete Preset");
+                    "Delete this preset?",
+                    $"\"{target.Name}\" and its shortcut key are deleted. This cannot be undone.",
+                    "Delete preset");
                 if (!confirmed) return;
 
                 Program.PlaySound("close");
                 string name = target.Name;
                 bool removed = MutateProfile(profileId, (cfg, profile) => cfg.Profiles.Count > 1 && cfg.Profiles.Remove(profile));
                 if (!removed) return;
+                ScreenBrightnessService.RegisterBrightnessHotkeys(); // frees the deleted preset's key
                 ScreenBrightnessService.NotifyStateChanged();
                 RenderProfilesList();
                 SetStatus($"Removed preset \"{name}\".", true);
@@ -2010,11 +1961,11 @@ namespace KeyPulse
             };
             var cycleChk = new CheckBox
             {
-                Content = "Include in shortcut cycle",
+                Content = "Use in Next / Previous",
                 IsChecked = view.IncludeInCycle,
                 FontSize = 11.5
             };
-            ToolTip.SetTip(cycleChk, "Include this preset when pressing your 'Cycle Screen Brightness' shortcut key.");
+            ToolTip.SetTip(cycleChk, "The Next preset and Previous preset keys stop at this preset.");
             cycleChk.IsCheckedChanged += (_, _) =>
             {
                 if (_suppressProfileRowEvents) return;
@@ -2029,7 +1980,7 @@ namespace KeyPulse
             };
             row.CycleChk = cycleChk;
             cycleGroup.Children.Add(cycleChk);
-            cycleGroup.Children.Add(CreateHelpBadge("When checked, pressing your Cycle Brightness shortcut key steps through this preset in lowest-to-highest order."));
+            cycleGroup.Children.Add(CreateHelpBadge("On: the Next preset and Previous preset keys include this one, going from darkest to brightest. Off: they skip it; you can still use its own key, the tray menu or Apply."));
             togglesRow.Children.Add(cycleGroup);
 
             var trayGroup = new StackPanel
@@ -2040,7 +1991,7 @@ namespace KeyPulse
             };
             var trayChk = new CheckBox
             {
-                Content = "Pin to tray menu (Max 3)",
+                Content = "Show in tray menu (up to 3)",
                 IsChecked = view.ShowInTrayQuickActions,
                 FontSize = 11.5
             };
@@ -2069,7 +2020,7 @@ namespace KeyPulse
                     _suppressProfileRowEvents = true;
                     try { trayChk.IsChecked = false; }
                     finally { _suppressProfileRowEvents = false; }
-                    SetStatus("Maximum 3 presets can be pinned to the System Tray Quick Actions submenu.", false);
+                    SetStatus("The tray menu has room for 3 presets. Untick another one first.", false);
                     return;
                 }
                 ScreenBrightnessService.NotifyStateChanged();
@@ -2130,13 +2081,13 @@ namespace KeyPulse
 
                 var enableChk = new CheckBox
                 {
-                    Content = lockRatio ? $"{slotTitle}:" : $"{slotTitle} (Bri):",
+                    Content = slotTitle,
                     IsChecked = tv.Enabled,
                     FontSize = 11.5,
                     FontWeight = FontWeight.SemiBold,
                     VerticalAlignment = VerticalAlignment.Center
                 };
-                ToolTip.SetTip(enableChk, $"Check to adjust {slotTitle} with this preset. Uncheck to leave {slotTitle} completely untouched when activating this preset.");
+                ToolTip.SetTip(enableChk, $"On: this preset changes {slotTitle}. Off: it leaves {slotTitle} as it is.");
 
                 var bSlider = new Slider
                 {
@@ -2146,9 +2097,10 @@ namespace KeyPulse
                     Width = 105,
                     VerticalAlignment = VerticalAlignment.Center
                 };
+                Avalonia.Automation.AutomationProperties.SetName(bSlider, $"{slotTitle} brightness in this preset");
                 ToolTip.SetTip(bSlider, lockRatio
-                    ? $"Target Brightness & Contrast for {slotTitle} when this preset is applied."
-                    : $"Target Brightness for {slotTitle} when this preset is applied.");
+                    ? $"{slotTitle} brightness and contrast in this preset."
+                    : $"{slotTitle} brightness in this preset.");
 
                 var bValText = new TextBlock
                 {
@@ -2174,6 +2126,9 @@ namespace KeyPulse
                         else if (c.HasValue) t.Contrast = c.Value;
                         return true;
                     });
+                    // The tray menu shows these levels; refresh it once the slider has settled.
+                    _trayRefreshTimer.Stop();
+                    _trayRefreshTimer.Start();
                 }
 
                 enableChk.IsCheckedChanged += (_, _) =>
@@ -2201,7 +2156,8 @@ namespace KeyPulse
                 bSlider.AddHandler(InputElement.PointerReleasedEvent, (_, _) => PersistSliderValues(), RoutingStrategies.Tunnel);
                 bSlider.AddHandler(InputElement.PointerCaptureLostEvent, (_, _) => PersistSliderValues(), RoutingStrategies.Tunnel);
 
-                bRow.Children.Add(enableChk);
+                slotStack.Children.Add(WithHelp(enableChk, $"On: this preset changes {slotTitle}. Off: it leaves {slotTitle} as it is."));
+                if (!lockRatio) bRow.Children.Add(LevelLabel("Brightness"));
                 bRow.Children.Add(bSlider);
                 bRow.Children.Add(bValText);
                 slotStack.Children.Add(bRow);
@@ -2215,14 +2171,7 @@ namespace KeyPulse
                         VerticalAlignment = VerticalAlignment.Center
                     };
 
-                    cRow.Children.Add(new TextBlock
-                    {
-                        Text = $"{slotTitle} (Con):",
-                        FontSize = 11.5,
-                        FontWeight = FontWeight.SemiBold,
-                        Foreground = ScreenBrightnessOverlayWindow.AppBrush("AppTextMutedBrush", "#94A3B8"),
-                        VerticalAlignment = VerticalAlignment.Center
-                    });
+                    cRow.Children.Add(LevelLabel("Contrast"));
 
                     var cSlider = new Slider
                     {
@@ -2232,7 +2181,8 @@ namespace KeyPulse
                         Width = 105,
                         VerticalAlignment = VerticalAlignment.Center
                     };
-                    ToolTip.SetTip(cSlider, $"Target Contrast for {slotTitle} when this preset is applied (independent because Sync ratio is off).");
+                    ToolTip.SetTip(cSlider, $"{slotTitle} contrast in this preset.");
+                    Avalonia.Automation.AutomationProperties.SetName(cSlider, $"{slotTitle} contrast in this preset");
 
                     var cValText = new TextBlock
                     {
@@ -2274,6 +2224,15 @@ namespace KeyPulse
             return row;
         }
 
+        private static TextBlock LevelLabel(string text) => new()
+        {
+            Text = text,
+            FontSize = 11.5,
+            Width = 64,
+            Foreground = ScreenBrightnessOverlayWindow.AppBrush("AppTextMutedBrush", "#94A3B8"),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
         private List<ScreenContainerView> _visibleCardsInOrder = new();
 
         private void SwapScreenCards(int slotA, int slotB)
@@ -2298,6 +2257,7 @@ namespace KeyPulse
             }
 
             int activeCount = Math.Max(1, activeStates.Count);
+            _gapGroup.IsVisible = activeCount > 1; // nothing to keep apart with one screen
             _visibleCardsInOrder = activeStates.Select(s => _containers[s.SlotIndex]).ToList();
             foreach (var v in _visibleCardsInOrder) v.DragHandle.IsVisible = activeCount > 1;
             string configKey = string.Join(",", activeStates.Select(s => $"{s.SlotIndex}:{s.IsConnected}:{s.IsLinkedToNext}"));
@@ -2413,7 +2373,7 @@ namespace KeyPulse
 
             var syncLabel = new TextBlock
             {
-                Text = "SYNC",
+                Text = isLinked ? "LINKED" : "LINK",
                 FontSize = 10,
                 FontWeight = FontWeight.Bold,
                 HorizontalAlignment = HorizontalAlignment.Center,
@@ -2425,8 +2385,8 @@ namespace KeyPulse
             syncBtn.Content = stack;
 
             string tip = isLinked
-                ? $"Displays are synced ({leftState.Nickname} ⇄ {rightState.Nickname})! Adjusting either screen moves both together. Click to unlink."
-                : $"Click to sync {leftState.Nickname} and {rightState.Nickname} together.";
+                ? $"{leftState.Nickname} and {rightState.Nickname} are linked: changing one changes both. Click to unlink."
+                : $"Click to link {leftState.Nickname} and {rightState.Nickname}: changing one changes both.";
             ToolTip.SetTip(syncBtn, tip);
 
             syncBtn.Click += (_, _) =>
@@ -2474,7 +2434,7 @@ namespace KeyPulse
             _liveReadCts = new CancellationTokenSource();
             var token = _liveReadCts.Token;
 
-            SetStatus("Reading live monitor brightness & contrast...", true);
+            SetStatus("Reading your screens…", true);
             try
             {
                 var outcome = await ScreenBrightnessService.ReadAllScreensLiveOrCachedAsync(token);
@@ -2494,9 +2454,9 @@ namespace KeyPulse
                     RenderProfilesList();
                     RenderDirectHotkeysList();
                     if (outcome.IsFallback)
-                        SetStatus("⚠️ Hardware read failed, using cached settings.", false);
+                        SetStatus("⚠️ Could not read your screens, so the last known levels are shown.", false);
                     else
-                        SetStatus($"Live hardware read complete ({connected} display{(connected == 1 ? "" : "s")} connected).", true);
+                        SetStatus($"{connected} screen{(connected == 1 ? "" : "s")} connected.", true);
                 });
             }
             catch (OperationCanceledException)
@@ -2517,7 +2477,7 @@ namespace KeyPulse
                             if (st.SlotIndex < 0 || st.SlotIndex >= _containers.Length || _containers[st.SlotIndex] == null) continue;
                             ScreenContainerBuilder.ApplyLiveStateToContainer(_containers[st.SlotIndex], st, respectUserTouch: true);
                         }
-                        SetStatus("⚠️ Hardware read failed, using cached settings.", false);
+                        SetStatus("⚠️ Could not read your screens, so the last known levels are shown.", false);
                     });
                 }
                 catch (Exception inner) when (!ScreenBrightnessService.IsFatalException(inner))
@@ -2566,6 +2526,7 @@ namespace KeyPulse
                 {
                     UpdateMasterBaselineFromScreens();
                 }
+                SyncAdvancedFromConfig(cfg);
                 RenderProfilesList();
                 RenderDirectHotkeysList();
                 UpdateTakenHotkeysText();
@@ -2604,6 +2565,7 @@ namespace KeyPulse
         {
             ScreenBrightnessService.FlushConfig();
             ScreenBrightnessService.StateChanged -= OnServiceStateChanged;
+            HideUndo();
             _liveReadCts?.Cancel();
             _liveReadCts?.Dispose();
             if (ReferenceEquals(_instance, this))

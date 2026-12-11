@@ -14,12 +14,13 @@ namespace KeyPulse
     /// five places: step keys, preset cycle keys, a key per preset, "Instant Screen Level Hotkeys" and
     /// the per-screen ⌨ Key button. Preset rows and screen-shortcut rows now only show their key; it
     /// is edited here. Rarely changed options (step size, Focus Mode details, Identify screens) live
-    /// in the "Advanced" section.
+    /// in the "Advanced" tab.
     /// </summary>
     public sealed partial class ScreenBrightnessWindow
     {
         private StackPanel? _shortcutsTable;
         private string? _shortcutsSignature;
+        private readonly Dictionary<string, TextBox> _shortcutBoxes = new();
         private bool _shortcutsRebuildPending;
 
         private Border CreateShortcutsPanel()
@@ -43,7 +44,7 @@ namespace KeyPulse
             });
             stack.Children.Add(new TextBlock
             {
-                Text = "Click a box and press the keys. Esc, Delete or Backspace clears it. A key can only do one thing: giving it to another row takes it from this one.",
+                Text = "Click a box and press the keys. Esc leaves it as it was, Delete removes the key. A key can only do one thing: giving it to another row takes it from this one.",
                 FontSize = 11.5,
                 Foreground = ScreenBrightnessOverlayWindow.AppBrush("AppTextMutedBrush", "#94A3B8"),
                 TextWrapping = TextWrapping.Wrap
@@ -74,6 +75,7 @@ namespace KeyPulse
             _shortcutsRebuildPending = false;
             _shortcutsTable.Children.Clear();
             _directHotkeyBoxes.Clear();
+            _shortcutBoxes.Clear();
 
             foreach (var row in rows)
             {
@@ -85,7 +87,8 @@ namespace KeyPulse
         {
             var grid = new Grid
             {
-                ColumnDefinitions = new ColumnDefinitions("*,190,Auto"),
+                ColumnDefinitions = new ColumnDefinitions("*,Auto,290,Auto"),
+                RowDefinitions = new RowDefinitions("Auto,Auto"),
                 ColumnSpacing = 8,
                 Margin = new Thickness(0, 1)
             };
@@ -101,6 +104,10 @@ namespace KeyPulse
             Grid.SetColumn(what, 0);
             grid.Children.Add(what);
 
+            var help = CreateHelpBadge(BrightnessShortcuts.HelpFor(row.Id));
+            Grid.SetColumn(help, 1);
+            grid.Children.Add(help);
+
             var box = new TextBox
             {
                 Text = row.Keys,
@@ -108,13 +115,26 @@ namespace KeyPulse
                 FontSize = 11.5,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            ToolTip.SetTip(box, string.IsNullOrWhiteSpace(row.Keys) ? "No key yet." : HotkeyManager.DescribeComboList(row.Keys));
-            AttachHotkeyRecorder(box, combo => AssignShortcut(row.Id, combo));
+            Avalonia.Automation.AutomationProperties.SetName(box, "Key for: " + row.WhatItDoes);
+            ToolTip.SetTip(box, "Click, then press the keys. Media keys such as Play / Pause work too.");
+            var error = new TextBlock
+            {
+                FontSize = 11.5,
+                IsVisible = false,
+                TextWrapping = TextWrapping.Wrap,
+                Foreground = ScreenBrightnessOverlayWindow.AppBrush("AppDangerBrush", "#F87171")
+            };
+            Avalonia.Automation.AutomationProperties.SetLiveSetting(error, Avalonia.Automation.AutomationLiveSetting.Assertive);
+            Grid.SetRow(error, 1);
+            Grid.SetColumnSpan(error, 4);
+            grid.Children.Add(error);
+            _shortcutBoxes[row.Id] = box;
+            AttachHotkeyRecorder(box, error, () => SavedKeys(row.Id), combo => AssignShortcut(row.Id, combo));
             if (row.Id.StartsWith(BrightnessShortcuts.ScreenPrefix, StringComparison.Ordinal))
             {
                 _directHotkeyBoxes[row.Id.Substring(BrightnessShortcuts.ScreenPrefix.Length)] = box;
             }
-            Grid.SetColumn(box, 1);
+            Grid.SetColumn(box, 2);
             grid.Children.Add(box);
 
             var clearBtn = new Button
@@ -126,35 +146,51 @@ namespace KeyPulse
                 VerticalAlignment = VerticalAlignment.Center
             };
             ToolTip.SetTip(clearBtn, "Remove this key");
+            Avalonia.Automation.AutomationProperties.SetName(clearBtn, "Remove the key for: " + row.WhatItDoes);
             clearBtn.Click += (_, _) =>
             {
-                box.Text = string.Empty;
-                AssignShortcut(row.Id, string.Empty);
+                if (SavedKeys(row.Id).Length > 0) AssignShortcut(row.Id, string.Empty);
             };
-            Grid.SetColumn(clearBtn, 2);
+            Grid.SetColumn(clearBtn, 3);
             grid.Children.Add(clearBtn);
 
             return grid;
         }
 
-        /// <summary>Sets one row's key, taking an identical key away from every other brightness shortcut.</summary>
+        private static string SavedKeys(string id) =>
+            BrightnessShortcuts.BuildRows(ScreenBrightnessService.LoadConfig()).FirstOrDefault(r => r.Id == id)?.Keys ?? string.Empty;
+
+        /// <summary>Sets one row's key, taking the same key away from every other brightness shortcut.</summary>
         private void AssignShortcut(string id, string combo)
         {
             var cfg = ScreenBrightnessService.LoadConfig();
-            if (!string.IsNullOrWhiteSpace(combo)) BrightnessShortcuts.ClearDuplicate(cfg, combo, id);
-
             string label = BrightnessShortcuts.BuildRows(cfg).FirstOrDefault(r => r.Id == id)?.WhatItDoes ?? "shortcut";
+            var takenFrom = string.IsNullOrWhiteSpace(combo) ? new List<string>() : BrightnessShortcuts.ClearDuplicate(cfg, combo, id);
             if (!BrightnessShortcuts.SetKeys(cfg, id, combo)) return;
 
             ScreenBrightnessService.SaveConfig(cfg);
             ScreenBrightnessService.RegisterBrightnessHotkeys();
-            SetStatus(string.IsNullOrWhiteSpace(combo)
-                ? $"Removed the key for {label}."
-                : $"{HotkeyManager.DescribeComboList(combo)} now does: {label}.", true);
 
+            if (string.IsNullOrWhiteSpace(combo))
+            {
+                SetStatus($"Removed the key for {label}.", true);
+            }
+            else if (ScreenBrightnessService.IsBrightnessKeyTaken(combo))
+            {
+                SetStatus($"⚠️ Saved, but {combo} is in use by {ScreenBrightnessService.DescribeKeyOwner(combo)}, so it does not work yet. KeyPulse takes it as soon as it is free.", false);
+            }
+            else
+            {
+                string moved = takenFrom.Count > 0 ? $" It no longer does: {string.Join(", ", takenFrom)}." : string.Empty;
+                SetStatus($"{combo} now does: {label}.{moved}", true);
+            }
+            UpdateTakenHotkeysText();
+
+            // The table itself is not rebuilt while the box has the focus, so show the new keys in place.
+            foreach (var row in BrightnessShortcuts.BuildRows(cfg))
+                if (_shortcutBoxes.TryGetValue(row.Id, out var rowBox) && rowBox.Text != row.Keys) rowBox.Text = row.Keys;
             RenderProfilesList();
             RenderDirectHotkeysList();
-            RenderShortcutsTable();
         }
 
         /// <summary>Read-only key text for preset / screen-shortcut rows (the key is edited in Shortcuts).</summary>
@@ -173,40 +209,76 @@ namespace KeyPulse
                 FontSize = 11.5,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            ToolTip.SetTip(box, "Change this key in the Shortcuts list above.");
+            ToolTip.SetTip(box, "Change this key in the Shortcuts tab.");
             return box;
         }
 
         // ---- Advanced section -------------------------------------------------------------------
 
-        private Expander CreateAdvancedSection(ScreenBrightnessConfig cfg)
+        private ComboBox _stepCombo = null!;
+        private TextBox _focusNameBox = null!;
+        private string _focusNameShown = string.Empty;
+        private Slider _dimSlider = null!;
+        private CheckBox _focusContrastCheck = null!;
+        private bool _syncingAdvanced;
+
+        private static int StepIndex(int delta) => delta switch { 1 => 0, 2 => 1, 10 => 3, _ => 2 };
+
+        /// <summary>
+        /// Shows the stored values, whoever changed them (a reset or an import). Without this the old values stayed
+        /// on screen and were written back as soon as one of these controls lost the focus.
+        /// </summary>
+        private void SyncAdvancedFromConfig(ScreenBrightnessConfig cfg)
         {
-            var content = new StackPanel { Spacing = 12, Margin = new Thickness(4, 6, 4, 4) };
+            _syncingAdvanced = true;
+            try
+            {
+                _stepCombo.SelectedIndex = StepIndex(cfg.StepDelta);
+                UpdateStepTips(cfg.StepDelta > 0 ? cfg.StepDelta : 5);
+                // A name that is being typed right now is left alone.
+                if (!_focusNameBox.IsFocused || _focusNameBox.Text == _focusNameShown)
+                {
+                    _focusNameShown = ScreenBrightnessService.FocusModeDisplayName(cfg);
+                    _focusNameBox.Text = _focusNameShown;
+                }
+                if (!ReferenceEquals(_pressedSlider, _dimSlider))
+                    _dimSlider.Value = Math.Clamp(cfg.FocusModeDimLevel, 0, ScreenBrightnessService.MaxFocusModeDimLevel);
+                _focusContrastCheck.IsChecked = cfg.FocusModeLowerContrast;
+            }
+            finally
+            {
+                _syncingAdvanced = false;
+            }
+        }
+
+        private Control CreateAdvancedSection(ScreenBrightnessConfig cfg)
+        {
+            var content = new StackPanel { Spacing = 12 };
 
             // Step size
             var stepRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             stepRow.Children.Add(new TextBlock { Text = "Brighter / Darker step:", FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
-            int currentDelta = cfg.StepDelta > 0 ? cfg.StepDelta : 5;
-            var stepCombo = new ComboBox
+            var stepCombo = _stepCombo = new ComboBox
             {
                 ItemsSource = new[] { "1%", "2%", "5% (default)", "10%" },
                 Width = 130,
                 FontSize = 11.5,
-                SelectedIndex = currentDelta switch { 1 => 0, 2 => 1, 10 => 3, _ => 2 }
+                SelectedIndex = StepIndex(cfg.StepDelta)
             };
             stepCombo.SelectionChanged += (_, _) =>
             {
+                if (_syncingAdvanced || stepCombo.SelectedIndex < 0) return;
                 int newDelta = stepCombo.SelectedIndex switch { 0 => 1, 1 => 2, 3 => 10, _ => 5 };
                 var c = ScreenBrightnessService.LoadConfig();
                 c.StepDelta = newDelta;
                 ScreenBrightnessService.SaveConfig(c);
                 ScreenBrightnessService.RegisterBrightnessHotkeys();
-                if (_masterMinusBtn != null) _masterMinusBtn.Content = $"−{newDelta}%";
-                if (_masterPlusBtn != null) _masterPlusBtn.Content = $"+{newDelta}%";
+                UpdateStepTips(newDelta);
                 RenderShortcutsTable();
                 SetStatus($"Brighter / Darker now move {newDelta}% per press.", true);
             };
             stepRow.Children.Add(stepCombo);
+            stepRow.Children.Add(CreateHelpBadge("How much one press of the Brighter or Darker key, or the − and + buttons, changes the brightness."));
             content.Children.Add(stepRow);
 
             // Focus Mode details (F1 rename, F6 dim level + contrast)
@@ -215,11 +287,15 @@ namespace KeyPulse
 
             var nameRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             nameRow.Children.Add(new TextBlock { Text = "Name:", FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
-            var nameBox = new TextBox { Text = ScreenBrightnessService.FocusModeDisplayName(cfg), MaxLength = 32, Width = 200, FontSize = 11.5 };
+            _focusNameShown = ScreenBrightnessService.FocusModeDisplayName(cfg);
+            var nameBox = _focusNameBox = new TextBox { Text = ScreenBrightnessService.FocusModeDisplayName(cfg), MaxLength = 32, Width = 200, FontSize = 11.5 };
             nameBox.LostFocus += (_, _) =>
             {
+                if (nameBox.Text == _focusNameShown) return; // not edited
                 var c = ScreenBrightnessService.LoadConfig();
                 var newName = string.IsNullOrWhiteSpace(nameBox.Text) ? ScreenBrightnessService.DefaultFocusModeName : nameBox.Text.Trim();
+                _focusNameShown = newName;
+                nameBox.Text = newName;
                 if (newName == c.FocusModeName) return;
                 c.FocusModeName = newName;
                 ScreenBrightnessService.SaveConfig(c);
@@ -228,11 +304,13 @@ namespace KeyPulse
                 SetStatus($"Focus Mode is now called \"{newName}\".", true);
             };
             nameRow.Children.Add(nameBox);
+            nameRow.Children.Add(CreateHelpBadge("Your own name for Focus Mode. It is shown in the Shortcuts tab, on the brightness slider and in the tray menu."));
             content.Children.Add(nameRow);
 
             var dimRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             dimRow.Children.Add(new TextBlock { Text = "Other screens go to:", FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
-            var dimSlider = new Slider { Minimum = 0, Maximum = ScreenBrightnessService.MaxFocusModeDimLevel, Width = 160, Value = Math.Clamp(cfg.FocusModeDimLevel, 0, ScreenBrightnessService.MaxFocusModeDimLevel), IsSnapToTickEnabled = true, TickFrequency = 1 };
+            var dimSlider = _dimSlider = new Slider { Minimum = 0, Maximum = ScreenBrightnessService.MaxFocusModeDimLevel, Width = 160, Value = Math.Clamp(cfg.FocusModeDimLevel, 0, ScreenBrightnessService.MaxFocusModeDimLevel), IsSnapToTickEnabled = true, TickFrequency = 1 };
+            Avalonia.Automation.AutomationProperties.SetName(dimSlider, "Focus Mode: other screens' brightness");
             var dimText = new TextBlock { Text = $"{(int)dimSlider.Value}%", FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Width = 40 };
             dimSlider.PropertyChanged += (_, e) =>
             {
@@ -243,6 +321,7 @@ namespace KeyPulse
             dimSlider.LostFocus += (_, _) => SaveDimLevel();
             void SaveDimLevel()
             {
+                if (_syncingAdvanced) return;
                 var c = ScreenBrightnessService.LoadConfig();
                 int v = (int)Math.Round(dimSlider.Value);
                 if (c.FocusModeDimLevel == v) return;
@@ -252,9 +331,10 @@ namespace KeyPulse
             }
             dimRow.Children.Add(dimSlider);
             dimRow.Children.Add(dimText);
+            dimRow.Children.Add(CreateHelpBadge("How bright the other screens are while Focus Mode is on. Only the main screen keeps its brightness."));
             content.Children.Add(dimRow);
 
-            var contrastChk = new CheckBox
+            var contrastChk = _focusContrastCheck = new CheckBox
             {
                 Content = "Also lower their contrast (never below the safe minimum)",
                 IsChecked = cfg.FocusModeLowerContrast,
@@ -262,11 +342,12 @@ namespace KeyPulse
             };
             contrastChk.IsCheckedChanged += (_, _) =>
             {
+                if (_syncingAdvanced) return;
                 var c = ScreenBrightnessService.LoadConfig();
                 c.FocusModeLowerContrast = contrastChk.IsChecked == true;
                 ScreenBrightnessService.SaveConfig(c);
             };
-            content.Children.Add(contrastChk);
+            content.Children.Add(WithHelp(contrastChk, "Also lowers the contrast of the other screens in Focus Mode, so they look darker still. KeyPulse never goes below a safe minimum, so the picture stays visible."));
 
             content.Children.Add(new TextBlock
             {
@@ -293,13 +374,14 @@ namespace KeyPulse
             };
             content.Children.Add(identifyBtn);
 
-            return new Expander
+            return new Border
             {
-                Header = "Advanced",
-                IsExpanded = false,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                Content = content
+                Background = ScreenBrightnessOverlayWindow.AppBrush("AppPanelBrush", "#111827"),
+                BorderBrush = ScreenBrightnessOverlayWindow.AppBrush("AppBorderBrush", "#1F2937"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(16, 14),
+                Child = content
             };
         }
     }
@@ -345,16 +427,42 @@ namespace KeyPulse
             return rows;
         }
 
-        internal static void ClearDuplicate(ScreenBrightnessConfig cfg, string combo, string exceptId)
+        /// <summary>Why this new key cannot be used, in plain words; null = fine.</summary>
+        internal static string? CheckNewKey(string combo)
         {
+            if (!ShortcutRules.ValidateBrightness(combo, out var error)) return error;
+            var owner = HotkeyManager.DescribeOwnerInKeyPulse(combo);
+            // Another brightness key simply moves to this row (ClearDuplicate); a main shortcut is never taken away.
+            return owner == null || owner.StartsWith(ScreenBrightnessService.HotkeyOwnerPrefix, StringComparison.Ordinal)
+                ? null
+                : $"already used by your shortcut \"{owner}\". Pick another key, or change that shortcut first.";
+        }
+
+        internal static string HelpFor(string id) => id switch
+        {
+            IdStepUp => "Makes your screens brighter, one step per press. Hold it to keep going. The step size is in the Advanced tab.",
+            IdStepDown => "Makes your screens darker, one step per press. Hold it to keep going. The step size is in the Advanced tab.",
+            IdFocus => "Dims every screen except the main one, so you can concentrate. Press again to undo. How dark they get is in the Advanced tab.",
+            IdCycleUp => "Goes to the next brighter preset that has \"Use in Next / Previous\" on.",
+            IdCycleDown => "Goes to the next darker preset that has \"Use in Next / Previous\" on.",
+            _ when id.StartsWith(PresetPrefix, StringComparison.Ordinal) => "Switches straight to this preset. Its levels are in the Presets tab.",
+            _ => "Jumps to this level. Choose the screen and the level under Screen shortcuts below."
+        };
+
+        /// <summary>
+        /// Takes <paramref name="combo"/> away from every other row and returns what those rows do. A row with
+        /// several keys ("Ctrl+Alt+=, Ctrl+Alt+NumPadAdd") loses only the matching one.
+        /// </summary>
+        internal static List<string> ClearDuplicate(ScreenBrightnessConfig cfg, string combo, string exceptId)
+        {
+            var takenFrom = new List<string>();
             foreach (var row in BuildRows(cfg))
             {
-                if (row.Id == exceptId) continue;
-                if (string.Equals(row.Keys?.Trim(), combo.Trim(), StringComparison.OrdinalIgnoreCase))
-                {
-                    SetKeys(cfg, row.Id, string.Empty);
-                }
+                if (row.Id == exceptId || !ShortcutRules.ContainsCombo(row.Keys, combo)) continue;
+                SetKeys(cfg, row.Id, ShortcutRules.RemoveCombo(row.Keys, combo));
+                takenFrom.Add(row.WhatItDoes);
             }
+            return takenFrom;
         }
 
         internal static bool SetKeys(ScreenBrightnessConfig cfg, string id, string combo)

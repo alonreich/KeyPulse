@@ -53,8 +53,26 @@ namespace KeyPulse
     /// </summary>
     public static class BackupService
     {
-        /// <summary>Number of Settings tabs (General, Appearance, Brightness, Desktop icons, Backup &amp; Updates).</summary>
-        public const int SettingsTabCount = 5;
+        /// <summary>Number of Settings tabs (General, Features, Backup &amp; updates).</summary>
+        public const int SettingsTabCount = 3;
+
+        /// <summary>
+        /// The Settings tab layout a backup's <c>LastActiveSettingsTab</c> refers to. Backups written before the
+        /// 3-tab layout carry no value (0) and used the old 5 tabs.
+        /// </summary>
+        public const int CurrentSettingsTabLayout = 3;
+
+        /// <summary>
+        /// Old 5-tab index (General, Appearance, Brightness, Desktop Organizer, Backup &amp; Updates) to the
+        /// 3-tab layout (General, Features, Backup &amp; updates): Appearance joined General, Brightness and
+        /// Desktop Organizer joined Features.
+        /// </summary>
+        public static int MapLegacySettingsTab(int oldIndex) => Math.Clamp(oldIndex, 0, 4) switch
+        {
+            0 or 1 => 0,
+            2 or 3 => 1,
+            _ => 2
+        };
 
         private const int SaltBytes = 16;
         private const int NonceBytes = 12;
@@ -102,6 +120,7 @@ namespace KeyPulse
                 ShortcutSortDescending = config.ShortcutSortDescending,
                 HasSeenTrayHint = config.HasSeenTrayHint,
                 LastActiveSettingsTab = config.LastActiveSettingsTab,
+                SettingsTabLayout = CurrentSettingsTabLayout,
                 Window = new BackupWindowLayout
                 {
                     MainWindowX = config.MainWindowX,
@@ -122,10 +141,13 @@ namespace KeyPulse
                     DesktopOrganizerWindowY = config.DesktopOrganizerWindowY,
                     DesktopOrganizerWindowWidth = config.DesktopOrganizerWindowWidth,
                     DesktopOrganizerWindowHeight = config.DesktopOrganizerWindowHeight,
+                    DesktopOrganizerWindowState = config.DesktopOrganizerWindowState,
                     ScreenBrightnessWindowX = config.ScreenBrightnessWindowX,
                     ScreenBrightnessWindowY = config.ScreenBrightnessWindowY,
                     ScreenBrightnessWindowWidth = config.ScreenBrightnessWindowWidth,
                     ScreenBrightnessWindowHeight = config.ScreenBrightnessWindowHeight,
+                    ScreenBrightnessWindowState = config.ScreenBrightnessWindowState,
+                    ScreenBrightnessWindowTab = config.ScreenBrightnessWindowTab,
                     ShortcutStatusColumnWidth = config.ShortcutStatusColumnWidth,
                     ShortcutKeyColumnWidth = config.ShortcutKeyColumnWidth,
                     ShortcutActionColumnWidth = config.ShortcutActionColumnWidth,
@@ -202,7 +224,9 @@ namespace KeyPulse
             config.ShortcutSortColumn = payload.ShortcutSortColumn ?? string.Empty;
             config.ShortcutSortDescending = payload.ShortcutSortDescending;
             config.HasSeenTrayHint = payload.HasSeenTrayHint;
-            config.LastActiveSettingsTab = Math.Clamp(payload.LastActiveSettingsTab, 0, SettingsTabCount - 1);
+            config.LastActiveSettingsTab = payload.SettingsTabLayout == CurrentSettingsTabLayout
+                ? Math.Clamp(payload.LastActiveSettingsTab, 0, SettingsTabCount - 1)
+                : MapLegacySettingsTab(payload.LastActiveSettingsTab);
         }
 
         /// <summary>
@@ -315,7 +339,9 @@ namespace KeyPulse
             }
             catch (Exception ex)
             {
-                error = ex.Message;
+                // UX audit #9: technical detail goes to the log; the user gets what to do.
+                Program.LogDebug("Backup export failed: " + ex);
+                error = "The file could not be saved. Choose another folder or free up disk space.";
                 return false;
             }
         }
@@ -333,7 +359,7 @@ namespace KeyPulse
             catch (Exception ex)
             {
                 // QA #6: the "never throws" contract holds even for shapes nobody anticipated.
-                return Failure("That file could not be checked (" + ex.Message + ").");
+                Program.LogDebug("Backup: " + ex); return Failure("That file could not be opened. Close any app using it and try again.");
             }
         }
 
@@ -354,7 +380,7 @@ namespace KeyPulse
             }
             catch (Exception ex)
             {
-                return Failure("That file could not be read (" + ex.Message + ").");
+                Program.LogDebug("Backup: " + ex); return Failure("That file could not be read. Close any app using it and try again.");
             }
 
             if (string.IsNullOrWhiteSpace(text)) return Failure("That file is empty.");
@@ -366,7 +392,7 @@ namespace KeyPulse
             }
             catch (Exception ex)
             {
-                return Failure("That file is not valid JSON (" + ex.Message + ").");
+                Program.LogDebug("Backup: " + ex); return Failure("This isn't a KeyPulse backup. Choose a backup file made by KeyPulse.");
             }
 
             using (document)
@@ -402,7 +428,7 @@ namespace KeyPulse
             }
             catch (Exception ex)
             {
-                return Failure("That backup is damaged and could not be read (" + ex.Message + ").");
+                Program.LogDebug("Backup: " + ex); return Failure("That backup is damaged. Choose another backup file.");
             }
 
             if (envelope == null) return Failure("That backup is empty.");
@@ -475,7 +501,7 @@ namespace KeyPulse
             }
             catch (Exception ex)
             {
-                return Failure("That looks like an old KeyPulse settings file but could not be read (" + ex.Message + ").");
+                Program.LogDebug("Backup: " + ex); return Failure("That old KeyPulse settings file is damaged. Choose another backup file.");
             }
 
             if (config?.Hotkeys == null)
@@ -498,6 +524,7 @@ namespace KeyPulse
                 ShortcutSortDescending = config.ShortcutSortDescending,
                 HasSeenTrayHint = config.HasSeenTrayHint,
                 LastActiveSettingsTab = config.LastActiveSettingsTab,
+                SettingsTabLayout = CurrentSettingsTabLayout,
                 Window = new BackupWindowLayout
                 {
                     MainWindowX = config.MainWindowX,
@@ -513,10 +540,13 @@ namespace KeyPulse
                     DesktopOrganizerWindowY = config.DesktopOrganizerWindowY,
                     DesktopOrganizerWindowWidth = config.DesktopOrganizerWindowWidth,
                     DesktopOrganizerWindowHeight = config.DesktopOrganizerWindowHeight,
+                    DesktopOrganizerWindowState = config.DesktopOrganizerWindowState,
                     ScreenBrightnessWindowX = config.ScreenBrightnessWindowX,
                     ScreenBrightnessWindowY = config.ScreenBrightnessWindowY,
                     ScreenBrightnessWindowWidth = config.ScreenBrightnessWindowWidth,
                     ScreenBrightnessWindowHeight = config.ScreenBrightnessWindowHeight,
+                    ScreenBrightnessWindowState = config.ScreenBrightnessWindowState,
+                    ScreenBrightnessWindowTab = config.ScreenBrightnessWindowTab,
                     SetupWindowX = config.SetupWindowX,
                     SetupWindowY = config.SetupWindowY,
                     SetupWindowWidth = config.SetupWindowWidth,
@@ -596,7 +626,7 @@ namespace KeyPulse
             }
             catch (Exception ex)
             {
-                return new BackupOpenResult { Ok = false, Error = "That backup is damaged (" + ex.Message + ")." };
+                { Program.LogDebug("Backup open failed: " + ex); return new BackupOpenResult { Ok = false, Error = "That backup is damaged. Choose another backup file." }; }
             }
 
             if (nonce.Length != NonceBytes || tag.Length != TagBytes || salt.Length < 8)
@@ -629,7 +659,8 @@ namespace KeyPulse
             catch (Exception ex)
             {
                 CryptographicOperations.ZeroMemory(plain);
-                return new BackupOpenResult { Ok = false, Error = ex.Message };
+                Program.LogDebug("Backup open failed: " + ex);
+                return new BackupOpenResult { Ok = false, Error = "That backup could not be opened. Choose another backup file." };
             }
             finally
             {
@@ -650,7 +681,7 @@ namespace KeyPulse
             }
             catch (Exception ex)
             {
-                return new BackupOpenResult { Ok = false, Error = "That backup is damaged (" + ex.Message + ")." };
+                { Program.LogDebug("Backup open failed: " + ex); return new BackupOpenResult { Ok = false, Error = "That backup is damaged. Choose another backup file." }; }
             }
 
             return MaterializePayload(bytes, envelope.PayloadSha256);
@@ -684,7 +715,7 @@ namespace KeyPulse
             }
             catch (Exception ex)
             {
-                return new BackupOpenResult { Ok = false, Error = "That backup is damaged (" + ex.Message + ")." };
+                { Program.LogDebug("Backup open failed: " + ex); return new BackupOpenResult { Ok = false, Error = "That backup is damaged. Choose another backup file." }; }
             }
         }
 

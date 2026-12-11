@@ -8,11 +8,76 @@ and versions are calendar-based: `vyyyy.MM.dd.HHmm` (UTC build time).
 
 ## [Unreleased]
 ### Added
-- Gaming Mode (right-click the tray icon, available once brightness control is on): an on-screen crosshair with 6 styles and 6 colours, drawn pixel-sharp on any monitor. It can switch colour by itself to stand out against the game (Automatic contrast), and can show only while a game you added is in front. Games must run in borderless or windowed mode. KeyPulse never touches the game itself, but some games and tournaments forbid crosshair overlays, so check their rules. Picking a style or colour turns the crosshair on.
-- New option in Settings > Brightness (shown once brightness control is on): "Left-click the tray icon to open the Brightness slider". With it on, one click on the tray icon opens the brightness sliders. Your shortcuts window stays one right-click away.
+- Every crosshair change now shows the real crosshair in the middle of your main screen, exactly as it will look in your game: solid for 5 seconds, then it fades away (if it is already showing all the time, it just stays). It works even when the crosshair is set to show only in your games, and it follows a slider while you drag it. "Show on my screen" shows it again.
+- Crosshair size, line thickness, middle gap and dot size are now smooth sliders from 1% to 100%, and all of them can go smaller than before: the old smallest dot is now 50% and the old thinnest line is 40%. Very small dots and lines also get a thinner outline. Opacity goes down to 10%. Your current crosshair keeps its size.
+- New Crosshair settings window (tray > Gaming Mode > Crosshair settings…, or Settings > Features): one calm window with a live preview. Pick the shape, overall size, line thickness, the gap in the middle, the dot size, any colour (12 ready colours, a colour slider or a colour code), an edge colour, the black outline, opacity, and where the crosshair sits. Every option has a plain-words "?" explanation.
+- When a game runs in exclusive Fullscreen (where Windows can't draw anything on top, so no crosshair can show), KeyPulse now notices and tells you how to fix it: switch the game to Windowed Fullscreen (borderless). KeyPulse still never touches the game itself.
+- Gaming Mode (right-click the tray icon): an on-screen crosshair with 6 shapes and any colour you like, drawn sharply on any monitor. It can switch colour by itself to stand out against the game (Automatic colour), and can show only while a game you added is in front. Games must run in borderless or windowed mode. KeyPulse never touches the game itself, but some games and tournaments forbid crosshair overlays, so check their rules. Picking a style or colour turns the crosshair on. Crosshairs are drawn 3 times larger than the first version, diagonals and circles are smooth lines. The size follows the screen resolution (1080p, 1440p, 4K, 8K), so the crosshair looks the same on any screen.
+- Two-colour crosshairs for busy, fast scenes: choose an edge colour around your main colour (Crosshair settings > Colour > More). The edge goes around the centre dot too. With an edge colour chosen, Automatic colour picks the pair that stands out most.
+- Centre dot size in Crosshair settings: make only the centre dot smaller or bigger without changing the rest of the crosshair.
+- New option in Settings > General > Tray icon (available once brightness control is on): "Left-click on the tray icon opens the Brightness slider". With it on, one click on the tray icon opens the brightness sliders. Your shortcuts window stays one right-click away.
+- Search in Settings now also finds options inside the Brightness, Crosshair and Desktop Organizer windows. Click a result to open the right window and tab.
+- Undo after deleting a brightness preset.
 ### Changed
-- The tray menu item "Open KeyPulse" is now called "Custom Shortcut Keys".
+- Brightness settings now has four tabs (Screens, Presets, Shortcuts, Advanced) instead of one long page, with a "?" on every shortcut row and plainer wording. "Sync ratio" is now called "Contrast follows brightness", and the "Daylight / Competitive" preset is called "Bright" in new installs.
+- The crosshair works without turning on brightness control, and Gaming Mode is always in the tray menu.
+- Choosing an edge colour no longer switches off the crosshair's automatic colour.
+- The Brightness and Desktop Organizer buttons no longer hide your shortcuts window.
+- Desktop Organizer options have clearer names, and "Put icons back when screens change" says which layout it will use.
+- The Brightness, Crosshair and Desktop Organizer windows remember if they were maximized, and Brightness and Crosshair also remember the last tab.
+- In questions about deleting or resetting something, Enter now means Cancel, so nothing is deleted or reset by accident.
+- The hardware notice for brightness control is short and in plain words, with the full text one click away.
+- The Crosshair settings window is much tidier: a big zoomed preview stays at the top, with three tabs below it (Shape & size, Colour, When & where). Rarely used options are under "More". The window opens beside the crosshair instead of on top of it, if your screen is wide enough.
+- The right-click Gaming Mode menu now has just 4 items: Crosshair, Automatic colour, Only in my games, and Crosshair settings…. Shapes, sizes and colours are in the settings window.
+- The crosshair's centre dot is now round, and Centre dot size works for every shape that has a dot, whatever the line thickness.
+- The line thickness and dot size sliders now make a difference along their whole length (a single 1% step can be too small to see). Below one screen pixel, lines and dots get fainter instead of thinner.
+- The crosshair's automatic colour now keeps up with the game. It looks at what is right behind the crosshair about 60 times a second (it was 4) and always moves to the colour that stands out most there, whether that is an enemy, a wall, grass or the sky. The new colour fades in softly instead of snapping. It can now also use blue, orange, and black with a white outline.
+- The crosshair now always sits in the middle of your main screen, never between two or three screens. For games in a smaller window you can choose "Centre of the game window" instead, which still stays on the main screen.
+- Settings has 3 tabs instead of 5: General, Features and Backup & updates. The most used options are at the top; admin mode is last, under "Advanced".
+- Typing speed is now a simple choice (Fast, Normal, Safe, Custom); the millisecond box only appears for Custom.
+- Settings opens on top of the shortcuts window when you click its Settings button, and closing it brings you right back. "Open Brightness settings", "Open Crosshair settings" and "Open Desktop Organizer" now close Settings and open that window on its own, so it no longer disappears when Settings closes.
+- The left-click tray option moved to Settings > General > Tray icon.
+- Backups of shortcuts that use "Hide secret text" now always need a password, so those secrets are never saved in readable form.
+- Clearer wording and longer, friendlier help texts across Settings. Progress messages no longer look like warnings.
+- In Settings, Left and Right arrow keys switch tabs, and screen readers announce which tab is selected. The first Esc clears the search; the next Esc closes Settings.
+- The tray menu item "Open KeyPulse" is now called "Shortcuts".
+- Deleting a shortcut is instant and can be undone: select a row and press Delete (or click Delete in the editor), then click Undo or press Ctrl+Z within 10 seconds. No more confirmation dialog.
+- While editing a shortcut that has one key combination, pressing new keys replaces it. Use "+ Add key" to add a second combination.
+- Combinations with Delete or Backspace (for example Ctrl+Shift+Delete) can now be recorded. Esc, Delete or Backspace on their own still clear the box.
+- Shorter, plainer wording across Settings, Desktop Organizer and Setup. One name per feature: "Shortcuts", "Brightness", "Desktop Organizer", "Delete", "Export backup / Import backup", and the "Beta" update channel.
+- The theme choice in Settings > General is now three radio buttons.
+- Error messages say what to do instead of showing technical error text.
 ### Fixed
+- Media keys on gaming keyboards (for example the round Play/Pause key on a Razer DeathStalker) can now be recorded together with Ctrl, Alt or Shift. Before, the media key disappeared right after you pressed it and only "Ctrl+Alt+" was left.
+- Pressing a shortcut that KeyPulse already uses while recording a new one no longer runs it.
+- When a key is already used inside KeyPulse, the message now says by what, instead of blaming another app.
+- Removing the Brighter or Darker key now really removes it; it used to come back.
+- Moving a key from one brightness row to another no longer deletes the other keys of that row.
+- Brightness keys that would block normal typing or common shortcuts, such as A or Ctrl+C, are refused with an explanation.
+- A damaged brightness settings file is kept as a copy and you are told about it, instead of silently losing your presets. If another program has the file open, KeyPulse no longer overwrites it.
+- Brightness and crosshair changes made just before exit are always saved. If saving fails, KeyPulse tells you and keeps trying.
+- Importing a backup no longer says "complete" when a part could not be saved.
+- Desktop Organizer no longer shows an option, name or deletion as saved when it was not.
+- Opening or clicking through Crosshair settings no longer changes the colour by itself.
+- Tray presets always use the latest saved levels.
+- Only one update window opens, however often KeyPulse checks.
+- Reset (in Settings or the Brightness window) no longer turns brightness control off or asks you to accept the hardware disclaimer again, and no longer resets your crosshair. Reset also no longer switches "Start with Windows" back on, and it tells you if something could not be reset.
+- Turning automatic update checks on now works right away instead of after a restart, and a change of update channel is used by the very next check.
+- The update channel can be changed even when automatic checks are off (it is used by "Check now").
+- The brightness switch in Settings now always shows the real state, even when brightness was turned on or off somewhere else.
+- Closing Settings no longer leaves KeyPulse with no window open.
+- Settings no longer stutters when it opens while Windows is slow to answer about admin mode.
+- Automatic contrast sometimes chose a colour that blended into the background (for example green on dark blue). It now rates every colour correctly.
+- A key that was rejected when adding or saving a shortcut no longer stays attached to the shortcut without being shown.
+- Switching between Light and Dark (in Settings or in Windows) now updates every open window right away, so text is never unreadable on an old background colour.
+- Choosing Exit from the tray while a shortcut is half-edited now asks whether to save it.
+- Dialogs grow to fit their text, so their buttons are never cut off.
+- Screen readers now announce every editor field, which shortcut each row's On/Off and Run buttons belong to, each brightness slider's screen, the selected theme, and the backup password fields.
+- Sort headers, "?" help badges and Settings tabs show a focus ring when you reach them with Tab, and a help badge shows its text while it has keyboard focus.
+- The row being edited is marked with an accent bar, easy to see in both themes.
+- The ✕ that removes a key combination is bigger and easier to hit.
+- Tab moves through the editor buttons in order.
+- Dragging a brightness slider on an instant-key card no longer saves the settings file many times per drag, so the drag stays smooth.
 - KeyPulse no longer pops its window up at Windows sign-in. It starts quietly in the tray and only opens when you click it.
 - After waking the PC from sleep, or the first sign-in after a restart, the brightness keys (Ctrl+Alt+Plus / Minus) and the "All screens" slider respond right away again. Before, they often did nothing until you dragged a single screen's slider.
 - If KeyPulse cannot save your settings (for example because another program has the file locked), it now tells you, keeps your changes and keeps trying, instead of failing silently.

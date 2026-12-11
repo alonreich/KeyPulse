@@ -31,8 +31,10 @@
 │       ├── MainWindow.axaml / .cs (with .Actions.cs, .Backup.cs, .Settings.cs)
 │       ├── DesktopOrganizerWindow.axaml / .cs
 │       ├── DesktopOrganizerService.cs (+ .Shell.cs: NativeAOT-safe desktop COM)
-│       ├── ScreenBrightnessService.cs (+ .FocusMode.cs)
+│       ├── ScreenBrightnessService.cs (+ .FocusMode.cs, .Crosshair.cs, .Persistence.cs)
 │       ├── ScreenBrightnessWindow.cs (+ .Shortcuts.cs)
+│       ├── GamingCrosshair.cs / CrosshairContrast.cs / CrosshairColorSampler.cs / GamingCrosshairOverlay.cs / CrosshairSettingsWindow.cs (Gaming Mode crosshair)
+│       ├── ShortcutCapture.cs (recording rules shared by both key recorders) / ConfirmDialog.cs / SettingsSearchIndex.cs / ThemeBrushes.cs
 │       ├── AuthenticodeVerifier.cs / TaskSchedulerCom.cs
 │       ├── KeyPulse.csproj  # Main project definition
 │       ├── KeyPulse.ico     # Multi-resolution application icon
@@ -62,6 +64,8 @@
 │       ├── ScreenBrightnessHotkeyRetryTests.cs
 │       ├── ScreenBrightnessMutableConfigRaceTests.cs
 │       ├── ScreenBrightnessUiRenderThrashingTests.cs
+│       ├── SettingsAuditFixTests.cs
+│       ├── SettingsOverhaulTests.cs
 │       ├── SettingsTabArrayLengthTests.cs
 │       ├── UpdateReleaseNotesHashTests.cs
 │       └── WakeRecoveryAndScreenOrderTests.cs

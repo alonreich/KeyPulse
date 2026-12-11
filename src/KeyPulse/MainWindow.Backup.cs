@@ -34,7 +34,7 @@ namespace KeyPulse
         }
 
         /// <summary>ISSUE_24: offers to encrypt the backup, and makes the trade-off explicit.</summary>
-        private async System.Threading.Tasks.Task<BackupPassphraseChoice> AskBackupPassphraseAsync(Window? owner = null)
+        private async System.Threading.Tasks.Task<BackupPassphraseChoice> AskBackupPassphraseAsync(Window? owner = null, bool requirePassword = false)
         {
             var w = CreateAppDialog("Protect this backup", 540, 390, 480, 350, WindowStartupLocation.CenterOwner);
 
@@ -44,13 +44,15 @@ namespace KeyPulse
                 RowDefinitions = new Avalonia.Controls.RowDefinitions("Auto,Auto,Auto,Auto,Auto,*,Auto")
             };
 
-            var title = new TextBlock { Text = "Protect this backup with a password?", Classes = { "SectionTitle" } };
+            var title = new TextBlock { Text = requirePassword ? "Choose a password for this backup" : "Protect this backup with a password?", Classes = { "SectionTitle" } };
             Grid.SetRow(title, 0);
             grid.Children.Add(title);
 
             var explain = new TextBlock
             {
-                Text = "A backup contains the folder, program, link or text behind every shortcut - including anything marked with 'Hide secret text'. With a password the file is encrypted and useless to anyone else. Without one, its contents are readable by anyone who opens it.",
+                Text = requirePassword
+                    ? "Some of your shortcuts use 'Hide secret text'. To keep those secrets safe, this backup must be locked with a password: the file is encrypted and useless to anyone without it."
+                    : "A backup contains the folder, program, link or text behind every shortcut. With a password the file is encrypted and useless to anyone else. Without one, its contents are readable by anyone who opens it.",
                 TextWrapping = Avalonia.Media.TextWrapping.Wrap,
                 Classes = { "Muted" },
                 Margin = new Avalonia.Thickness(0, 8, 0, 12)
@@ -60,10 +62,12 @@ namespace KeyPulse
 
             var firstGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
             var first = new TextBox { PasswordChar = '●', PlaceholderText = "Password" };
+            Avalonia.Automation.AutomationProperties.SetName(first, "Password");
             Grid.SetColumn(first, 0);
             var firstToggle = new Button
             {
                 Content = "👁",
+                [Avalonia.Automation.AutomationProperties.NameProperty] = "Show password",
                 Classes = { "Secondary" },
                 Padding = new Thickness(8, 4),
                 Margin = new Thickness(6, 0, 0, 0),
@@ -85,10 +89,12 @@ namespace KeyPulse
 
             var secondGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Avalonia.Thickness(0, 8, 0, 0) };
             var second = new TextBox { PasswordChar = '●', PlaceholderText = "Type it again" };
+            Avalonia.Automation.AutomationProperties.SetName(second, "Confirm password");
             Grid.SetColumn(second, 0);
             var secondToggle = new Button
             {
                 Content = "👁",
+                [Avalonia.Automation.AutomationProperties.NameProperty] = "Show password",
                 Classes = { "Secondary" },
                 Padding = new Thickness(8, 4),
                 Margin = new Thickness(6, 0, 0, 0),
@@ -137,7 +143,8 @@ namespace KeyPulse
                 Margin = new Avalonia.Thickness(0, 12, 0, 0)
             };
             var cancel = new Button { Content = "Cancel", Classes = { "Secondary" }, MinWidth = 90, IsCancel = true };
-            var skip = new Button { Content = "Save without a password", Classes = { "Secondary" }, MinWidth = 180 };
+            // Audit #9: no "without a password" way out while a hidden secret would be written in readable form.
+            var skip = new Button { Content = "Save without a password", Classes = { "Secondary" }, MinWidth = 180, IsVisible = !requirePassword };
             var protect = new Button { Content = "Encrypt", Classes = { "Primary" }, MinWidth = 100, IsDefault = true };
             buttons.Children.Add(cancel);
             buttons.Children.Add(skip);
@@ -157,7 +164,7 @@ namespace KeyPulse
 
                 if (a.Length < 8)
                 {
-                    problem.Text = "Use at least 8 characters, or choose \"Save without a password\".";
+                    problem.Text = requirePassword ? "Use at least 8 characters." : "Use at least 8 characters, or choose \"Save without a password\".";
                     problem.IsVisible = true;
                     first.Focus();
                     return;
@@ -196,7 +203,7 @@ namespace KeyPulse
                 var passphrase = await AskUnlockPassphraseAsync(attemptProblem, owner);
                 if (passphrase == null)
                 {
-                    statusTxt.Text = "Restore canceled. Your shortcuts were not touched.";
+                    statusTxt.Text = "Import canceled. Your shortcuts were not touched.";
                     statusTxt.Foreground = AppBrush("AppTextMutedBrush");
                     return null;
                 }
@@ -209,7 +216,7 @@ namespace KeyPulse
 
                 if (!opened.WrongPassphrase)
                 {
-                    statusTxt.Text = "Restore stopped: " + opened.Error + " Your shortcuts were not touched.";
+                    statusTxt.Text = "Import stopped: " + opened.Error + " Your shortcuts were not touched.";
                     statusTxt.Foreground = AppBrush("AppDangerBrush");
                     return null;
                 }
@@ -217,7 +224,7 @@ namespace KeyPulse
                 attemptProblem = opened.Error;
             }
 
-            statusTxt.Text = "Restore stopped: the backup was not unlocked. Your shortcuts were not touched.";
+            statusTxt.Text = "Import stopped: the backup was not unlocked. Your shortcuts were not touched.";
             statusTxt.Foreground = AppBrush("AppDangerBrush");
             return null;
         }
@@ -246,10 +253,12 @@ namespace KeyPulse
                 PasswordChar = '●',
                 PlaceholderText = "Password"
             };
+            Avalonia.Automation.AutomationProperties.SetName(box, "Backup password");
             Grid.SetColumn(box, 0);
             var boxToggle = new Button
             {
                 Content = "👁",
+                [Avalonia.Automation.AutomationProperties.NameProperty] = "Show password",
                 Classes = { "Secondary" },
                 Padding = new Thickness(8, 4),
                 Margin = new Thickness(6, 0, 0, 0),
@@ -316,7 +325,7 @@ namespace KeyPulse
             Action<bool> setRestoreLayout,
             Window? owner = null)
         {
-            var w = CreateAppDialog("Restore Shortcuts", 560, 460, 480, 400, WindowStartupLocation.CenterOwner);
+            var w = CreateAppDialog("Import backup", 560, 460, 480, 400, WindowStartupLocation.CenterOwner);
 
             var grid = new Grid
             {
@@ -348,7 +357,7 @@ namespace KeyPulse
             var details = new TextBlock
             {
                 Text = $"\"{fileName}\"{created} holds {payload.Shortcuts.Count} shortcut(s).\n\n"
-                     + $"Restoring removes the {Hotkeys.Count} shortcut(s) you have now and puts those in their place."
+                     + $"Importing replaces the {Hotkeys.Count} shortcut(s) you have now."
                      + origin,
                 TextWrapping = Avalonia.Media.TextWrapping.Wrap,
                 Margin = new Avalonia.Thickness(0, 10, 0, 0)
@@ -358,7 +367,7 @@ namespace KeyPulse
 
             var layoutCheck = new CheckBox
             {
-                Content = "Also restore window sizes, positions and column widths",
+                Content = "Also import window sizes, positions and column widths",
                 IsChecked = true,
                 Margin = new Avalonia.Thickness(0, 12, 0, 0)
             };
@@ -453,12 +462,14 @@ namespace KeyPulse
         /// <summary>
         /// Imports everything, then reports what needs attention. Rolling the whole restore back
         /// because a single key was taken made this feature useless on a new PC, which is its main
-        /// use. Returns the number of shortcuts that could not be switched on here.
+        /// use. Returns the number of shortcuts that could not be switched on here; <paramref name="notSaved"/> names
+        /// the parts that could not be written to disk.
         /// </summary>
-        private int ApplyBackupPayload(BackupPayload payload, bool restoreLayout, out string layoutNote, out bool needsBrightnessConsent)
+        private int ApplyBackupPayload(BackupPayload payload, bool restoreLayout, out string layoutNote, out bool needsBrightnessConsent, out List<string> notSaved)
         {
             layoutNote = string.Empty;
             needsBrightnessConsent = false;
+            notSaved = new List<string>();
 
             ReleaseAllRegistrations();
             Hotkeys.Clear();
@@ -484,7 +495,11 @@ namespace KeyPulse
 
             if (payload.DesktopOrganizer != null)
             {
-                DesktopOrganizerService.SaveConfig(payload.DesktopOrganizer, out _, allowEmptyProfiles: true);
+                if (!DesktopOrganizerService.SaveConfig(payload.DesktopOrganizer, out var organizerError, allowEmptyProfiles: true))
+                {
+                    Program.LogCrash("Import: desktop layouts were not saved: " + organizerError);
+                    notSaved.Add("desktop layouts");
+                }
                 DesktopOrganizerService.RaiseProfilesChanged();
             }
 
@@ -493,13 +508,18 @@ namespace KeyPulse
                 needsBrightnessConsent = BackupService.PrepareScreenBrightnessForRestore(
                     payload.ScreenBrightness,
                     ScreenBrightnessService.LoadConfig().DisclaimerAccepted);
-                ScreenBrightnessService.SaveConfig(payload.ScreenBrightness);
+                if (!ScreenBrightnessService.SaveConfigNow(payload.ScreenBrightness)) notSaved.Add("brightness and crosshair settings");
                 ScreenBrightnessService.NotifyStateChanged();
             }
 
             var problems = ApplyHotkeys();
             RefreshVisibleHotkeys();
             SaveConfig();
+            if (!ConfigStore.Flush(out var flushError))
+            {
+                Program.LogCrash("Import: shortcuts were not saved: " + flushError);
+                notSaved.Add("shortcuts and general settings");
+            }
             return problems;
         }
 
@@ -561,6 +581,14 @@ namespace KeyPulse
                 _currentConfig.ScreenBrightnessWindowY = sbOnScreen ? layout.ScreenBrightnessWindowY : double.NaN;
             }
 
+            // Empty = the backup is from before these were remembered.
+            if (!string.IsNullOrWhiteSpace(layout.DesktopOrganizerWindowState)) _currentConfig.DesktopOrganizerWindowState = layout.DesktopOrganizerWindowState;
+            if (!string.IsNullOrWhiteSpace(layout.ScreenBrightnessWindowState))
+            {
+                _currentConfig.ScreenBrightnessWindowState = layout.ScreenBrightnessWindowState;
+                _currentConfig.ScreenBrightnessWindowTab = Math.Max(0, layout.ScreenBrightnessWindowTab);
+            }
+
             var screen = this.Screens.ScreenFromWindow(this) ?? this.Screens.Primary ?? this.Screens.All.FirstOrDefault();
             if (IsSaneWindowSize(layout.MainWindowWidth, layout.MainWindowHeight))
             {
@@ -612,8 +640,8 @@ namespace KeyPulse
             }
 
             return skipped.Count == 0
-                ? "Window sizes, positions and column widths were restored."
-                : "Window layout restored, except: " + string.Join("; ", skipped) + ".";
+                ? "Window sizes, positions and column widths were imported."
+                : "Window layout imported, except: " + string.Join("; ", skipped) + ".";
         }
 
         private static bool IsSaneWindowSize(double width, double height) => BackupService.IsSaneWindowSize(width, height);

@@ -87,8 +87,8 @@ namespace KeyPulse
 
         public static string FormatCycleBadge(bool includeInCycle, int cycleStepIndex, int totalCycleSteps) =>
             includeInCycle
-                ? (cycleStepIndex == 1 ? $"CYCLE STEP 1/{totalCycleSteps} (LOWEST • FIRST)" : $"CYCLE STEP {cycleStepIndex}/{totalCycleSteps}")
-                : "NOT IN CYCLE";
+                ? (cycleStepIndex == 1 ? $"Step 1 of {totalCycleSteps} (first)" : $"Step {cycleStepIndex} of {totalCycleSteps}")
+                : "Not in Next / Previous";
 
         public static string GetSlotTitle(ScreenBrightnessConfig cfg, int slotIndex)
         {
@@ -195,6 +195,8 @@ namespace KeyPulse
         public static string ComputeDirectHotkeysSignature(ScreenBrightnessConfig cfg)
         {
             var sb = new StringBuilder();
+            // The screen list offers only connected screens.
+            sb.Append(string.Join(",", ScreenBrightnessService.GetConnectedSlotIndices(cfg))).Append('\u001F');
             for (int i = 0; i < ScreenBrightnessService.MaxScreens; i++)
             {
                 sb.Append(GetSlotTitle(cfg, i)).Append('\u001F');

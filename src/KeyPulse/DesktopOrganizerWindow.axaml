@@ -12,7 +12,7 @@
         Width="820"
         Height="620"
         MinWidth="700"
-        MinHeight="500"
+        MinHeight="600"
         WindowStartupLocation="CenterScreen">
 
     <Grid RowDefinitions="Auto,Auto,*,Auto,Auto,Auto" Margin="20">
@@ -21,9 +21,6 @@
         <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,16">
             <StackPanel Grid.Column="0" Spacing="4" Margin="0,0,16,0">
                 <TextBlock Text="Desktop Organizer" Classes="SectionTitle" FontSize="22" />
-                <TextBlock Text="Save, restore, and organize your desktop icon layouts across all your displays."
-                           Classes="Muted"
-                           TextWrapping="Wrap" />
             </StackPanel>
 
             <!-- Display Status Pill -->
@@ -91,7 +88,7 @@
             <Grid ColumnDefinitions="Auto,*">
                 <TextBlock Grid.Column="0" Text="⚠️" FontSize="16" Margin="0,0,10,0" VerticalAlignment="Center" />
                 <TextBlock Grid.Column="1"
-                           Text="Windows 'Auto arrange icons' is currently turned ON on your desktop. Windows will force all icons into columns until this is disabled (Right-click Desktop → View → uncheck 'Auto arrange icons')."
+                           Text="Windows 'Auto arrange icons' is on, so icons snap into columns. To turn it off: right-click the desktop → View → Auto arrange icons."
                            Foreground="{DynamicResource AppWarningBrush}"
                            FontSize="12"
                            TextWrapping="Wrap"
@@ -110,8 +107,8 @@
                 <TextBox Grid.Column="0"
                          Name="NewProfileNameBox"
                          MaxLength="32"
-                         TabIndex="1"
-                         PlaceholderText="Enter layout name (max 32 chars, e.g. Work Dual-Screen, Gaming)..."
+                         PlaceholderText="Layout name, e.g. Work"
+                         AutomationProperties.Name="Layout name"
                          KeyDown="NewProfileNameBox_KeyDown"
                          Margin="0,0,10,0"
                          VerticalAlignment="Center"
@@ -120,9 +117,8 @@
                 <!-- Save Button -->
                 <Button Grid.Column="1"
                         Name="SaveLayoutBtn"
-                        Content="Save Current Layout"
+                        Content="Save layout"
                         Classes="Primary"
-                        TabIndex="2"
                         Click="SaveLayout_Click"
                         Margin="0,0,8,0"
                         MinWidth="160" />
@@ -130,22 +126,20 @@
                 <!-- Undo Button -->
                 <Button Grid.Column="2"
                         Name="UndoBtn"
-                        Content="Undo Last Restore"
+                        Content="Undo restore"
                         Classes="Secondary"
-                        TabIndex="3"
                         Click="Undo_Click"
                         IsEnabled="False"
                         Margin="0,0,8,0"
-                        ToolTip.Tip="Revert icons back to the arrangement right before the last restore." />
+                        ToolTip.Tip="Put the icons back where they were before the last restore" />
 
                 <!-- Refresh Button -->
                 <Button Grid.Column="3"
                         Name="RefreshBtn"
                         Content="Refresh"
                         Classes="Secondary"
-                        TabIndex="4"
                         Click="Refresh_Click"
-                        ToolTip.Tip="Re-detect monitors and icon count from Windows Explorer." />
+                        ToolTip.Tip="Detect screens and icons again" />
             </Grid>
         </Border>
 
@@ -167,14 +161,13 @@
                             IsVisible="False"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
-                            Spacing="10"
-                            Margin="20">
-                    <TextBlock Text="🖼️" FontSize="36" HorizontalAlignment="Center" />
+                            Spacing="6"
+                            Margin="12,4">
                     <TextBlock Text="No desktop layouts saved yet"
                                Classes="SectionTitle"
                                FontSize="16"
                                HorizontalAlignment="Center" />
-                    <TextBlock Text="Arrange your desktop icons the way you want them, type a name below, and click 'Save Current Layout'."
+                    <TextBlock Text="Arrange your icons, type a name below, then click Save layout."
                                Classes="Muted"
                                TextWrapping="Wrap"
                                TextAlignment="Center"
@@ -197,9 +190,8 @@
                 <StackPanel Spacing="2">
                     <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                         <CheckBox Name="AutoRestoreToggle"
-                                  Content="Auto-restore layout on display changes"
+                                  Content="Put icons back when screens change"
                                   FontWeight="SemiBold"
-                                  TabIndex="5"
                                   IsCheckedChanged="AutoRestoreToggle_Changed" />
                         <Border Background="{DynamicResource AppPanelRaisedBrush}"
                                 BorderBrush="{DynamicResource AppBorderBrush}"
@@ -207,15 +199,16 @@
                                 CornerRadius="12"
                                 Width="24" Height="24"
                                 Focusable="True"
-                                AutomationProperties.Name="Help: Auto-restore layout on display changes"
+                                AutomationProperties.Name="Help: Put icons back when screens change"
                                 VerticalAlignment="Center"
                                 Cursor="Help"
-                                ToolTip.Tip="When turned on, KeyPulse watches for monitors being plugged in, unplugged, waking from sleep, or changing resolution. Once your screens finish settling, KeyPulse automatically restores your active desktop icon layout.">
+                                Classes="FocusRing HelpBadge"
+                                ToolTip.Tip="On: when you plug in, unplug or wake a screen, or its resolution changes, KeyPulse puts your icons back where they were in the layout you saved or restored last. Off: Windows decides where they end up.">
                             <TextBlock Text="?" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Classes="Muted" />
                         </Border>
                     </StackPanel>
                     <TextBlock Name="AutoRestoreHintText"
-                               Text="Listens for monitor disconnects, reconnects, or sleep wake-ups and snaps icons back into place."
+                               IsVisible="False"
                                Classes="Muted"
                                FontSize="11"
                                Margin="28,0,0,0"
@@ -226,9 +219,8 @@
                 <StackPanel Spacing="4">
                     <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <CheckBox Name="AutoSnapshotToggle"
-                                  Content="Auto-backup icon layout"
+                                  Content="Save icon positions every few days"
                                   FontWeight="SemiBold"
-                                  TabIndex="6"
                                   Margin="0,0,8,0"
                                   IsCheckedChanged="AutoSnapshotToggle_Changed" />
                         <Border Background="{DynamicResource AppPanelRaisedBrush}"
@@ -237,11 +229,12 @@
                                 CornerRadius="12"
                                 Width="24" Height="24"
                                 Focusable="True"
-                                AutomationProperties.Name="Help: Auto-backup icon layout"
+                                AutomationProperties.Name="Help: Save icon positions every few days"
                                 Margin="0,0,14,0"
                                 VerticalAlignment="Center"
                                 Cursor="Help"
-                                ToolTip.Tip="Automatically saves a backup snapshot of your desktop icon positions on your chosen day interval whenever icons have moved. KeyPulse keeps the 5 newest auto-snapshots and never deletes layouts you saved manually.">
+                                Classes="FocusRing HelpBadge"
+                                ToolTip.Tip="Saves a copy of your icon positions every few days if they moved. Keeps the 5 newest; your own layouts are never deleted.">
                             <TextBlock Text="?" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Classes="Muted" />
                         </Border>
 
@@ -255,11 +248,10 @@
                                     Classes="Secondary"
                                     Width="28" Height="28"
                                     Padding="0"
-                                    TabIndex="7"
                                     HorizontalContentAlignment="Center"
                                     VerticalContentAlignment="Center"
                                     Click="AutoSnapshotMinus_Click"
-                                    ToolTip.Tip="Decrease auto-backup interval by 1 day (minimum 1 day)." />
+                                    ToolTip.Tip="1 day less" />
                             <TextBox Name="AutoSnapshotDaysBox"
                                      Text="3"
                                      Width="46"
@@ -267,23 +259,22 @@
                                      MinHeight="28"
                                      Padding="4,2"
                                      MaxLength="2"
-                                     TabIndex="8"
                                      TextAlignment="Center"
                                      VerticalAlignment="Center"
                                      VerticalContentAlignment="Center"
                                      LostFocus="AutoSnapshotDays_LostFocus"
                                      KeyDown="AutoSnapshotDays_KeyDown"
-                                     ToolTip.Tip="Number of days between automatic desktop icon snapshots (1 to 30 days)." />
+                                     ToolTip.Tip="Days between backups (1–30)"
+                                     AutomationProperties.Name="Days between backups" />
                             <Button Name="AutoSnapshotPlusBtn"
                                     Content="+"
                                     Classes="Secondary"
                                     Width="28" Height="28"
                                     Padding="0"
-                                    TabIndex="9"
                                     HorizontalContentAlignment="Center"
                                     VerticalContentAlignment="Center"
                                     Click="AutoSnapshotPlus_Click"
-                                    ToolTip.Tip="Increase auto-backup interval by 1 day (maximum 30 days)." />
+                                    ToolTip.Tip="1 day more" />
                             <TextBlock Text="days (keeps latest 5)" VerticalAlignment="Center" FontSize="12" Classes="Muted" />
                         </StackPanel>
                     </WrapPanel>
@@ -291,7 +282,7 @@
 
                 <!-- New Icon Placement Behavior Combo -->
                 <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="Place new (unsaved) icons:"
+                    <TextBlock Text="New icons"
                                Classes="Label"
                                Margin="0,0,6,0"
                                VerticalAlignment="Center" />
@@ -301,29 +292,28 @@
                             CornerRadius="12"
                             Width="24" Height="24"
                             Focusable="True"
-                            AutomationProperties.Name="Help: Place new (unsaved) icons"
+                            AutomationProperties.Name="Help: New icons"
                             Margin="0,0,10,0"
                             VerticalAlignment="Center"
                             Cursor="Help"
-                            ToolTip.Tip="Decides where KeyPulse places newly created desktop files or folders that did not exist when your layout was originally saved.">
+                            Classes="FocusRing HelpBadge"
+                            ToolTip.Tip="When you restore a layout, icons you added after saving it have no saved place. This decides where they go: together in the middle of the main screen, exactly where they are now, down the right side of the main screen, or in the middle of your second screen.">
                         <TextBlock Text="?" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Classes="Muted" />
                     </Border>
                     <ComboBox Name="NewIconBehaviorCombo"
                               SelectionChanged="NewIconBehaviorCombo_Changed"
-                              TabIndex="10"
                               Width="290"
                               MaxWidth="310">
-                        <ComboBoxItem Content="Group in center of primary screen (Default)" />
-                        <ComboBoxItem Content="Leave new icons untouched in place" />
-                        <ComboBoxItem Content="Align down right side of primary screen" />
-                        <ComboBoxItem Content="Group in center of secondary monitor" />
+                        <ComboBoxItem Content="Middle of the main screen (default)" />
+                        <ComboBoxItem Content="Leave them where they are" />
+                        <ComboBoxItem Content="Right side of the main screen" />
+                        <ComboBoxItem Content="Middle of the second screen" />
                     </ComboBox>
                 </WrapPanel>
 
                 <Button Name="RestoreDefaultsBtn"
-                        Content="Reset organizer options"
+                        Content="Reset options…"
                         Classes="Secondary"
-                        TabIndex="11"
                         Padding="10,4"
                         FontSize="12"
                         HorizontalAlignment="Left"
@@ -344,7 +334,6 @@
             <Button Grid.Column="1"
                     Content="Close"
                     Classes="Secondary"
-                    TabIndex="12"
                     Click="Close_Click"
                     MinWidth="90" />
         </Grid>

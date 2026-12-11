@@ -23,17 +23,20 @@
                   ColumnDefinitions="Auto,Auto,*,Auto">
                 <TextBlock Grid.Row="0"
                            Grid.Column="0"
-                           Text="Shortcut keys"
+                           Name="KeyComboLabel"
+                           Text="Shortcut"
                            Classes="Label"
                            Margin="0,0,8,4" />
                 <TextBlock Grid.Row="0"
                            Grid.Column="1"
-                           Text="Action Type"
+                           Name="ActionComboLabel"
+                           Text="Action"
                            Classes="Label"
                            Margin="0,0,8,4" />
                 <TextBlock Grid.Row="0"
                            Grid.Column="2"
-                           Text="Action Name"
+                           Name="ActionNameLabel"
+                           Text="Name (optional)"
                            Classes="Label"
                            Margin="0,0,8,4" />
 
@@ -43,7 +46,9 @@
                       Margin="0,0,8,0">
                     <TextBox Grid.Column="0"
                              Name="KeyCombo"
-                             PlaceholderText="Press keys here (optional)"
+                             PlaceholderText="Press keys (Esc clears)"
+                             AutomationProperties.Name="Shortcut keys"
+                             AutomationProperties.HelpText="Press the key combination. Esc, Delete or Backspace on its own clears it."
                              MinWidth="200"
                              MaxWidth="300"
                              HorizontalAlignment="Stretch"
@@ -54,15 +59,16 @@
                               Margin="0,0,6,0" />
                     <Button Grid.Column="1"
                             Name="AddKeyButton"
-                            Content="+ Add Key"
+                            Content="+ Add key"
                             Classes="Secondary"
                             TabIndex="1"
                             Click="AddKey_Click"
-                            ToolTip.Tip="Add this keyboard combination as an alternative trigger" />
+                            ToolTip.Tip="Add another key combination for this action" />
                 </Grid>
                 <ComboBox Grid.Row="1"
                           Grid.Column="1"
                           Name="ActionCombo"
+                          AutomationProperties.Name="Action"
                           SelectedIndex="0"
                           MinWidth="200"
                           MaxWidth="300"
@@ -78,7 +84,8 @@
                 <TextBox Grid.Row="1"
                          Grid.Column="2"
                          Name="ActionNameText"
-                         PlaceholderText="Optional label (e.g. 'My Work Signature', 'Dev Dashboard')"
+                         AutomationProperties.Name="Name (optional)"
+                         PlaceholderText="e.g. Work signature"
                          MinWidth="180"
                          MaxWidth="600"
                          HorizontalAlignment="Left"
@@ -111,15 +118,15 @@
                             IsVisible="False"
                             TabIndex="11"
                             Margin="8,0,0,0"
-                            ToolTip.Tip="Copy this shortcut's action to a new key combination" />
+                            ToolTip.Tip="Copy this action to a new shortcut" />
                     <Button Name="EditorDeleteButton"
                             Content="Delete"
                             Classes="Danger"
                             Click="EditorDelete_Click"
                             IsVisible="False"
-                            TabIndex="11"
+                            TabIndex="12"
                             Margin="8,0,0,0"
-                            ToolTip.Tip="Delete this shortcut" />
+                            ToolTip.Tip="Delete this shortcut (Delete key). You can undo it." />
                 </StackPanel>
 
                 <!-- Chips displaying all key combinations configured for this action -->
@@ -156,6 +163,7 @@
                       ColumnDefinitions="*,Auto,Auto,Auto,Auto">
                     <TextBox Grid.Column="0"
                              Name="TargetText"
+                             AutomationProperties.LabeledBy="{Binding #TargetLabel}"
                              PlaceholderText="Select a folder, app, URL, or text"
                              MinWidth="180"
                              HorizontalAlignment="Stretch"
@@ -170,14 +178,14 @@
                     <CheckBox Grid.Column="1"
                               Name="ObfuscateCheck"
                               Content="Hide secret text"
-                              ToolTip.Tip="Blur and encrypt the target text in the shortcut list so passwords or private snippets stay hidden from view"
+                              ToolTip.Tip="Blur and encrypt the target in the list"
                               Margin="0,0,8,0"
                               VerticalAlignment="Center"
                               TabIndex="5" />
                     <CheckBox Grid.Column="2"
                               Name="QuickActionCheck"
                               Content="Show in tray menu"
-                              ToolTip.Tip="Show this shortcut in the right-click system tray menu for one-click execution without using the keyboard"
+                              ToolTip.Tip="Run it from the tray icon's right-click menu"
                               Margin="0,0,8,0"
                               VerticalAlignment="Center"
                               TabIndex="6" />
@@ -220,26 +228,19 @@
             </Grid>
         </Border>
 
-        <StackPanel Grid.Row="1"
-                    Orientation="Horizontal"
-                    HorizontalAlignment="Left"
-                    VerticalAlignment="Center"
-                    Margin="0,0,0,12"
-                    Spacing="8">
-            <TextBlock Text="Search:"
-                       Classes="Label"
-                       VerticalAlignment="Center"
-                       FontSize="13"
-                       FontWeight="SemiBold"
-                       Margin="0,0,2,0" />
-            <TextBox Name="SearchBox"
+        <Grid Grid.Row="1"
+              ColumnDefinitions="Auto,*,Auto"
+              Margin="0,0,0,12">
+            <TextBox Grid.Column="0"
+                     Name="SearchBox"
                      MinWidth="250"
                      MaxWidth="350"
                      Width="300"
                      PlaceholderText="Search shortcuts..."
+                     AutomationProperties.Name="Search shortcuts"
                      TextChanged="SearchBox_TextChanged"
                      KeyDown="SearchBox_KeyDown"
-                     TabIndex="11"
+                     TabIndex="13"
                      ToolTip.Tip="Filter by shortcut keys, action, target or status">
                 <TextBox.InnerRightContent>
                     <Button Name="ClearSearchBtn"
@@ -259,7 +260,29 @@
                             ToolTip.Tip="Clear search filter (Esc)" />
                 </TextBox.InnerRightContent>
             </TextBox>
-        </StackPanel>
+            <!-- UX audit #11: deleting is immediate; this bar offers Undo (also Ctrl+Z) for 10 seconds. -->
+            <Border Grid.Column="2"
+                    Name="UndoDeleteBar"
+                    IsVisible="False"
+                    Background="{DynamicResource AppPanelRaisedBrush}"
+                    BorderBrush="{DynamicResource AppBorderStrongBrush}"
+                    BorderThickness="1"
+                    CornerRadius="6"
+                    Padding="10,2,4,2">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <TextBlock Name="UndoDeleteText"
+                               VerticalAlignment="Center"
+                               MaxWidth="420"
+                               TextTrimming="CharacterEllipsis"
+                               AutomationProperties.LiveSetting="Polite" />
+                    <Button Content="Undo"
+                            Classes="Secondary"
+                            Click="UndoDelete_Click"
+                            MinWidth="70"
+                            ToolTip.Tip="Bring the shortcut back (Ctrl+Z)" />
+                </StackPanel>
+            </Border>
+        </Grid>
 
         <Border Grid.Row="2"
                 Classes="Panel"
@@ -295,12 +318,12 @@
                         <ColumnDefinition Width="{DynamicResource ShortcutActionsColumnWidth}" />
                     </Grid.ColumnDefinitions>
 
-                    <Border Grid.Column="0" Classes="ShortcutGridHeaderCell"
+                    <Border Grid.Column="0" Classes="ShortcutGridHeaderCell FocusRing"
                             Name="ShortcutStatusHeader"
                             Tag="Status"
                             Cursor="Hand"
                             Focusable="True"
-                            TabIndex="12"
+                            TabIndex="14"
                             AutomationProperties.Name="Sort by status"
                             PointerPressed="ShortcutHeader_Pressed"
                             KeyDown="ShortcutHeader_KeyDown"
@@ -319,12 +342,12 @@
                     </Grid>
 
                     <!-- Click a header to sort. -->
-                    <Border Grid.Column="2" Classes="ShortcutGridHeaderCell"
+                    <Border Grid.Column="2" Classes="ShortcutGridHeaderCell FocusRing"
                             Name="ShortcutKeyHeader"
                             Tag="Shortcut"
                             Cursor="Hand"
                             Focusable="True"
-                            TabIndex="13"
+                            TabIndex="15"
                             AutomationProperties.Name="Sort by shortcut"
                             PointerPressed="ShortcutHeader_Pressed"
                             KeyDown="ShortcutHeader_KeyDown"
@@ -342,12 +365,12 @@
                                 VerticalAlignment="Stretch" />
                     </Grid>
 
-                    <Border Grid.Column="4" Classes="ShortcutGridHeaderCell"
+                    <Border Grid.Column="4" Classes="ShortcutGridHeaderCell FocusRing"
                             Name="ShortcutActionHeader"
                             Tag="Action"
                             Cursor="Hand"
                             Focusable="True"
-                            TabIndex="14"
+                            TabIndex="16"
                             AutomationProperties.Name="Sort by action"
                             PointerPressed="ShortcutHeader_Pressed"
                             KeyDown="ShortcutHeader_KeyDown"
@@ -365,12 +388,12 @@
                                 VerticalAlignment="Stretch" />
                     </Grid>
 
-                    <Border Grid.Column="6" Classes="ShortcutGridHeaderCell"
+                    <Border Grid.Column="6" Classes="ShortcutGridHeaderCell FocusRing"
                             Name="ShortcutTargetHeader"
                             Tag="Target"
                             Cursor="Hand"
                             Focusable="True"
-                            TabIndex="15"
+                            TabIndex="17"
                             AutomationProperties.Name="Sort by target"
                             PointerPressed="ShortcutHeader_Pressed"
                             KeyDown="ShortcutHeader_KeyDown"
@@ -401,6 +424,8 @@
                              BorderThickness="0"
                              Background="Transparent"
                              SelectionChanged="HotkeyList_SelectionChanged"
+                             KeyDown="HotkeyList_KeyDown"
+                             AutomationProperties.Name="Shortcuts"
                              ItemsSource="{Binding VisibleHotkeys}"
                              ScrollViewer.VerticalScrollBarVisibility="Visible"
                              ScrollViewer.AllowAutoHide="False"
@@ -422,6 +447,13 @@
                                             <ColumnDefinition Width="6" />
                                             <ColumnDefinition Width="{DynamicResource ShortcutActionsColumnWidth}" />
                                         </Grid.ColumnDefinitions>
+                                        <!-- UX audit #15: the edited row gets an accent bar (3:1+ in both themes), not just a faint tint. -->
+                                        <Border Grid.Column="0"
+                                                Width="3"
+                                                HorizontalAlignment="Left"
+                                                Background="{DynamicResource AppAccentBrush}"
+                                                IsVisible="{Binding IsEditing}"
+                                                ZIndex="1" />
                                         <Border Grid.Column="0" Classes="ShortcutGridCell">
                                             <!-- Audit #5: a symbol whose SHAPE carries the meaning (check / ! / cross /
                                                  dash / play) in the status colour, so it reads without colour vision.
@@ -530,7 +562,7 @@
                                                 <ToggleButton Content="{Binding ToggleLabel}"
                                                         Classes="RowToggle"
                                                         IsChecked="{Binding IsEnabled, Mode=TwoWay}"
-                                                        AutomationProperties.Name="Shortcut enabled"
+                                                        AutomationProperties.Name="{Binding ToggleAccessibleName}"
                                                         Click="Enabled_Click"
                                                         Width="48"
                                                         MinWidth="48"
@@ -544,6 +576,7 @@
                                                         ToolTip.Tip="{Binding ToggleTooltip}" />
                                                 <Button Content="▶ Run"
                                                         Classes="Secondary"
+                                                        AutomationProperties.Name="{Binding RunAccessibleName}"
                                                         Click="Run_Click"
                                                         Width="58"
                                                         MinWidth="58"
@@ -717,19 +750,19 @@
                 <Button x:Name="ScreenBrightnessBottomBtn" Content="Brightness"
                         Classes="Secondary"
                         Click="ScreenBrightness_Click"
-                        TabIndex="16"
+                        TabIndex="18"
                         MinWidth="136"
-                        ToolTip.Tip="Control physical screen brightness and contrast across up to 3 displays and configure shortcut cycle steps." />
+                        ToolTip.Tip="Brightness settings: screens, presets and shortcuts" />
                 <Button Content="Desktop Organizer"
                         Classes="Secondary"
                         Click="DesktopOrganizer_Click"
-                        TabIndex="17"
+                        TabIndex="19"
                         MinWidth="136"
-                        ToolTip.Tip="Save, restore, and manage desktop icon arrangements across your displays." />
+                        ToolTip.Tip="Save and restore desktop icon layouts" />
                 <Button Content="Settings"
                         Classes="Secondary"
                         Click="Settings_Click"
-                        TabIndex="18"
+                        TabIndex="20"
                         MinWidth="98" />
             </StackPanel>
         </Grid>

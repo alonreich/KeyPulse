@@ -24,6 +24,7 @@ namespace KeyPulse
             try
             {
                 InitializeComponent();
+                if (this.FindControl<Expander>("AutomaticExpander") is Expander automatic) ThemeBrushes.StyleExpander(automatic);
                 ApplySavedWindowGeometry();
 
                 _loadResult = DesktopOrganizerService.LoadConfigDetailed();
@@ -97,6 +98,7 @@ namespace KeyPulse
                     ? appCfg.DesktopOrganizerWindowHeight : 640;
                 Width = w;
                 Height = h;
+                if (appCfg.DesktopOrganizerWindowState == "Maximized") WindowState = WindowState.Maximized;
 
                 if (!double.IsNaN(appCfg.DesktopOrganizerWindowX) && !double.IsNaN(appCfg.DesktopOrganizerWindowY))
                 {
@@ -120,13 +122,16 @@ namespace KeyPulse
         {
             try
             {
-                if (WindowState != WindowState.Normal) return;
+                // A maximized window keeps the normal size it had before; a minimized one keeps everything.
+                var state = WindowState;
                 var x = Position.X;
                 var y = Position.Y;
                 var w = Bounds.Width > 0 ? Bounds.Width : Width;
                 var h = Bounds.Height > 0 ? Bounds.Height : Height;
                 ConfigStore.TryUpdate(cfg =>
                 {
+                    if (state != WindowState.Minimized) cfg.DesktopOrganizerWindowState = state == WindowState.Maximized ? "Maximized" : "Normal";
+                    if (state != WindowState.Normal) return;
                     cfg.DesktopOrganizerWindowX = x;
                     cfg.DesktopOrganizerWindowY = y;
                     cfg.DesktopOrganizerWindowWidth = w;
@@ -141,24 +146,22 @@ namespace KeyPulse
             _suppressConfigEvents = true;
             try
             {
-                var hasProfiles = _config.Profiles.Count > 0;
+                // "Put icons back" uses the layout that was saved or restored last, so it needs one.
+                var active = _config.Profiles.FirstOrDefault(p => p.Id == _config.ActiveProfileId);
                 if (this.FindControl<CheckBox>("AutoRestoreToggle") is CheckBox autoRestore)
                 {
                     autoRestore.IsChecked = _config.AutoRestoreOnDisplayChange;
-                    autoRestore.IsEnabled = !_loadResult.IsReadOnly && hasProfiles;
+                    autoRestore.IsEnabled = !_loadResult.IsReadOnly && (active != null || _config.AutoRestoreOnDisplayChange);
                 }
                 if (this.FindControl<TextBlock>("AutoRestoreHintText") is TextBlock autoHint)
                 {
-                    if (!hasProfiles)
-                    {
-                        autoHint.Text = "Save at least one desktop layout above to enable auto-restore on display changes.";
-                        autoHint.Foreground = AppBrush("AppWarningBrush");
-                    }
-                    else
-                    {
-                        autoHint.Text = "Listens for monitor disconnects, reconnects, or sleep wake-ups and snaps icons back into place.";
-                        autoHint.Foreground = AppBrush("AppTextMutedBrush");
-                    }
+                    autoHint.IsVisible = true;
+                    autoHint.Foreground = AppBrush(active == null ? "AppWarningBrush" : "AppTextMutedBrush");
+                    autoHint.Text = active != null
+                        ? $"Uses \"{active.Name}\", the layout you saved or restored last, when {active.DisplayCount} screen{(active.DisplayCount == 1 ? " is" : "s are")} connected."
+                        : _config.Profiles.Count == 0
+                            ? "Save a layout first to use this."
+                            : "Restore or save a layout first, so KeyPulse knows which one to put back.";
                 }
                 if (this.FindControl<CheckBox>("AutoSnapshotToggle") is CheckBox autoSnap)
                 {
@@ -212,28 +215,21 @@ namespace KeyPulse
             }
         }
 
-        public static void OpenOrganizer(Window? owner = null)
+        public static void OpenOrganizer(Window? owner = null, bool showAutomatic = false)
         {
-            if (_instance != null)
+            if (_instance == null)
             {
-                if (_instance.WindowState == WindowState.Minimized)
-                {
-                    _instance.WindowState = WindowState.Normal;
-                }
-                _instance.Activate();
-                _instance.Focus();
-                return;
-            }
-
-            _instance = new DesktopOrganizerWindow();
-            if (owner != null && owner.IsVisible)
-            {
-                _instance.Show(owner);
+                _instance = new DesktopOrganizerWindow();
+                if (owner != null && owner.IsVisible) _instance.Show(owner);
+                else _instance.Show();
             }
             else
             {
-                _instance.Show();
+                if (_instance.WindowState == WindowState.Minimized) _instance.WindowState = WindowState.Normal;
+                _instance.Activate();
+                _instance.Focus();
             }
+            if (showAutomatic && _instance.FindControl<Expander>("AutomaticExpander") is Expander automatic) automatic.IsExpanded = true;
         }
 
         private void RefreshDisplayState()
@@ -279,7 +275,7 @@ namespace KeyPulse
                 undoBtn.IsEnabled = DesktopOrganizerService.HasUndo && !_loadResult.IsReadOnly && !_isBusy;
                 if (DesktopOrganizerService.HasUndo)
                 {
-                    undoBtn.Content = "Undo Last Restore";
+                    undoBtn.Content = "Undo restore";
                 }
             }
         }
@@ -360,7 +356,7 @@ namespace KeyPulse
             RefreshIconSizeStatus();
             if (ok)
             {
-                SetStatus("✓ Desktop icons are back to the normal size. Windows may have moved some icons: arrange them the way you want, then come back and click Save Current Layout.", true);
+                SetStatus("✓ Desktop icons are back to the normal size. Windows may have moved some icons: arrange them the way you want, then come back and click Save layout.", true);
             }
             else
             {
@@ -653,8 +649,8 @@ namespace KeyPulse
                 if (newName != profile.Name && !_loadResult.IsReadOnly)
                 {
                     profile.Name = newName;
+                    if (!SaveOrRevert("The new name")) return;
                     titleTxt.Text = newName;
-                    DesktopOrganizerService.SaveConfig(_config, out _);
                     SetStatus($"Renamed layout to \"{newName}\".", true);
                 }
             }
@@ -764,7 +760,8 @@ namespace KeyPulse
                 if (ok && !_loadResult.IsReadOnly)
                 {
                     _config.ActiveProfileId = profile.Id;
-                    DesktopOrganizerService.SaveConfig(_config, out _);
+                    if (DesktopOrganizerService.SaveConfig(_config, out _)) SyncBehavioralControlsFromConfig();
+                    else report += " KeyPulse could not remember it as the layout in use, though: the settings file could not be saved.";
                 }
 
                 _isBusy = false;
@@ -861,6 +858,10 @@ namespace KeyPulse
                 }
                 else
                 {
+                    // The card still holds the new positions: show what is really stored.
+                    _loadResult = DesktopOrganizerService.LoadConfigDetailed();
+                    _config = _loadResult.Config;
+                    RenderProfiles();
                     SetStatus("Could not save this layout. Your previously saved layouts were not changed.", false);
                 }
             };
@@ -890,8 +891,9 @@ namespace KeyPulse
                 {
                     _config.ActiveProfileId = _config.Profiles.FirstOrDefault()?.Id ?? string.Empty;
                 }
-                DesktopOrganizerService.SaveConfig(_config, out _, allowEmptyProfiles: true);
-                SetStatus($"Deleted profile \"{profile.Name}\".", true);
+                if (!SaveOrRevert("Deleting this layout", allowEmptyProfiles: true)) return;
+                SyncBehavioralControlsFromConfig();
+                SetStatus($"Deleted layout \"{profile.Name}\".", true);
                 RenderProfiles();
             };
             buttons.Children.Add(deleteBtn);
@@ -903,99 +905,24 @@ namespace KeyPulse
             return card;
         }
 
-        private async Task<bool> ConfirmActionAsync(string title, string message, string confirmButtonText)
+        private Task<bool> ConfirmActionAsync(string title, string message, string confirmButtonText) =>
+            ConfirmDialog.ShowAsync(this, title, message, confirmButtonText);
+
+        /// <summary>
+        /// Saves the options and layouts. When that fails, everything on screen goes back to what is really stored,
+        /// so a switch never shows a setting that was not saved.
+        /// </summary>
+        private bool SaveOrRevert(string what, bool allowEmptyProfiles = false)
         {
-            var tcs = new TaskCompletionSource<bool>();
-            var dlg = new Window
-            {
-                Title = title,
-                Width = 440,
-                SizeToContent = SizeToContent.Height,
-                CanResize = false,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                Icon = Icon
-            };
-
-            var root = new StackPanel { Margin = new Thickness(20), Spacing = 14 };
-            root.Children.Add(new TextBlock
-            {
-                Text = title,
-                Classes = { "SectionTitle" },
-                FontSize = 16
-            });
-            root.Children.Add(new TextBlock
-            {
-                Text = message,
-                TextWrapping = TextWrapping.Wrap,
-                FontSize = 13,
-                Foreground = AppBrush("AppTextPrimaryBrush")
-            });
-
-            var btnRow = new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
-                HorizontalAlignment = HorizontalAlignment.Right,
-                Spacing = 10,
-                Margin = new Thickness(0, 6, 0, 0)
-            };
-
-            var cancelBtn = new Button
-            {
-                Content = "Cancel",
-                Classes = { "Secondary" },
-                MinWidth = 90
-            };
-            cancelBtn.Click += (_, _) =>
-            {
-                tcs.TrySetResult(false);
-                dlg.Close();
-            };
-
-            var confirmBtn = new Button
-            {
-                Content = confirmButtonText,
-                Classes = { "Danger" },
-                MinWidth = 120
-            };
-            confirmBtn.Click += (_, _) =>
-            {
-                tcs.TrySetResult(true);
-                dlg.Close();
-            };
-
-            dlg.KeyDown += (_, ke) =>
-            {
-                if (ke.Key == Avalonia.Input.Key.Escape)
-                {
-                    ke.Handled = true;
-                    tcs.TrySetResult(false);
-                    dlg.Close();
-                }
-                else if (ke.Key == Avalonia.Input.Key.Enter)
-                {
-                    ke.Handled = true;
-                    tcs.TrySetResult(true);
-                    dlg.Close();
-                }
-            };
-            dlg.Closed += (_, _) => tcs.TrySetResult(false);
-
-            btnRow.Children.Add(cancelBtn);
-            btnRow.Children.Add(confirmBtn);
-            root.Children.Add(btnRow);
-            dlg.Content = root;
-
-            if (IsVisible)
-            {
-                await dlg.ShowDialog(this);
-            }
-            else
-            {
-                dlg.WindowStartupLocation = WindowStartupLocation.CenterScreen;
-                dlg.Show();
-            }
-
-            return await tcs.Task;
+            if (DesktopOrganizerService.SaveConfig(_config, out var error, allowEmptyProfiles)) return true;
+            Program.LogDebug($"DesktopOrganizer: saving failed ({what}): {error}");
+            Program.PlaySound("error");
+            _loadResult = DesktopOrganizerService.LoadConfigDetailed();
+            _config = _loadResult.Config;
+            SyncBehavioralControlsFromConfig();
+            RenderProfiles();
+            SetStatus($"⚠️ {what} could not be saved, so nothing was changed. Another program may be using the file, or the disk is full. Please try again.", false);
+            return false;
         }
 
         private Border CreateBadge(string text)
@@ -1088,14 +1015,15 @@ namespace KeyPulse
             if (saveBtn != null)
             {
                 saveBtn.IsEnabled = !_loadResult.IsReadOnly;
-                saveBtn.Content = "Save Current Layout";
+                saveBtn.Content = "Save layout";
             }
 
             if (saved && profile != null)
             {
                 if (nameBox != null) nameBox.Text = string.Empty;
                 Program.PlaySound("click");
-                SetStatus("Desktop layout saved successfully.", true);
+                SetStatus("Desktop layout saved.", true);
+                SyncBehavioralControlsFromConfig();
                 RefreshDisplayState();
                 RenderProfiles();
             }
@@ -1150,9 +1078,9 @@ namespace KeyPulse
             Program.PlaySound("click");
 
             bool confirmed = await ConfirmActionAsync(
-                "Restore Default Preferences",
-                "Reset Desktop Organizer automation and icon placement settings back to their out-of-the-box defaults?\n\n• Auto-restore on display change: Off\n• Auto-backup icon layout: Off (Every 3 days)\n• New icon placement: Center of primary screen\n\nYour saved desktop layouts will NOT be deleted.",
-                "Restore Defaults");
+                "Reset organizer options?",
+                "These options go back to their defaults:\n\n• Put icons back when screens change: off\n• Save icon positions every few days: off (3 days)\n• New icons: middle of the main screen\n\nYour saved layouts are kept.",
+                "Reset");
             if (!confirmed) return;
 
             if (DesktopOrganizerService.ResetBehavioralDefaults(out var err))
@@ -1161,7 +1089,7 @@ namespace KeyPulse
                 _config = _loadResult.Config;
                 SyncBehavioralControlsFromConfig();
                 Program.PlaySound("click");
-                SetStatus("✓ Restored default Desktop Organizer preferences.", true);
+                SetStatus("✓ Organizer options are back to their defaults.", true);
             }
             else
             {
@@ -1176,10 +1104,11 @@ namespace KeyPulse
             if (sender is CheckBox chk)
             {
                 _config.AutoRestoreOnDisplayChange = chk.IsChecked == true;
-                DesktopOrganizerService.SaveConfig(_config, out _);
+                if (!SaveOrRevert("This option")) return;
+                SyncBehavioralControlsFromConfig();
                 SetStatus(_config.AutoRestoreOnDisplayChange
-                    ? "Auto-restore enabled. KeyPulse will automatically snap icons when displays change."
-                    : "Auto-restore disabled.", true);
+                    ? "On: KeyPulse puts your icons back when your screens change."
+                    : "Off: your icons stay where Windows puts them when your screens change.", true);
             }
         }
 
@@ -1189,8 +1118,8 @@ namespace KeyPulse
             if (sender is CheckBox chk)
             {
                 _config.AutoPeriodicSnapshotEnabled = chk.IsChecked == true;
+                if (!SaveOrRevert("This option")) return;
                 UpdateIntervalStepperState();
-                DesktopOrganizerService.SaveConfig(_config, out _);
                 if (_config.AutoPeriodicSnapshotEnabled)
                 {
                     DesktopOrganizerService.EnsureAutoSnapshotScheduler();
@@ -1198,11 +1127,11 @@ namespace KeyPulse
                     _loadResult = DesktopOrganizerService.LoadConfigDetailed();
                     _config = _loadResult.Config;
                     RenderProfiles();
-                    SetStatus($"Auto-backup enabled (every {_config.AutoSnapshotIntervalDays} day{(_config.AutoSnapshotIntervalDays == 1 ? "" : "s")}, keeps latest 5).", true);
+                    SetStatus($"On: icon positions are saved every {_config.AutoSnapshotIntervalDays} day{(_config.AutoSnapshotIntervalDays == 1 ? "" : "s")}. The 5 newest are kept.", true);
                 }
                 else
                 {
-                    SetStatus("Auto-backup disabled.", true);
+                    SetStatus("Off: icon positions are only saved when you click Save layout.", true);
                 }
             }
         }
@@ -1218,8 +1147,8 @@ namespace KeyPulse
             UpdateIntervalStepperState();
             if (!_suppressConfigEvents && !_loadResult.IsReadOnly)
             {
-                DesktopOrganizerService.SaveConfig(_config, out _);
-                SetStatus($"Auto-backup interval set to every {clamped} day{(clamped == 1 ? "" : "s")}.", true);
+                if (!SaveOrRevert("The number of days")) return;
+                SetStatus($"Icon positions are now saved every {clamped} day{(clamped == 1 ? "" : "s")}.", true);
             }
         }
 
@@ -1274,8 +1203,7 @@ namespace KeyPulse
             if (sender is ComboBox cb && cb.SelectedIndex >= 0 && cb.SelectedIndex <= 3)
             {
                 _config.NewIconBehavior = (UnsavedIconBehavior)cb.SelectedIndex;
-                DesktopOrganizerService.SaveConfig(_config, out _);
-                SetStatus("Updated placement preference for new icons.", true);
+                if (SaveOrRevert("This option")) SetStatus("Saved where new icons go.", true);
             }
         }
 
@@ -1297,6 +1225,7 @@ namespace KeyPulse
         {
             try
             {
+                if (ThemeBrushes.Get(resourceKey) is IBrush live) return live;
                 var app = Application.Current;
                 if (app != null && app.TryGetResource(resourceKey, app.ActualThemeVariant, out var res) && res is IBrush b)
                 {

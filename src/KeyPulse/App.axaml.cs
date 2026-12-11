@@ -126,10 +126,15 @@ public partial class App : Application
                 var sbConfig = ScreenBrightnessService.LoadConfig();
                 foreach (var profile in ScreenBrightnessService.GetTrayQuickActionProfiles(sbConfig))
                 {
-                    var capturedProfile = profile;
+                    var profileId = profile.Id;
                     string prefix = profile.Id == sbConfig.LastCycleProfileId ? "    ✓ " : "       ";
-                    var pItem = new NativeMenuItem(prefix + ScreenBrightnessService.FormatProfileSummary(capturedProfile, sbConfig));
-                    pItem.Click += (s, e) => ScreenBrightnessService.ApplyProfileAsync(capturedProfile);
+                    var pItem = new NativeMenuItem(prefix + ScreenBrightnessService.FormatProfileSummary(profile, sbConfig));
+                    // Looked up at the click, so the tray always applies the levels saved last.
+                    pItem.Click += (s, e) =>
+                    {
+                        var latest = ScreenBrightnessService.LoadConfig().Profiles.FirstOrDefault(p => p.Id == profileId);
+                        if (latest != null) ScreenBrightnessService.ApplyProfileAsync(latest);
+                    };
                     trayIcon.Menu.Items.Add(pItem);
                 }
 
@@ -139,9 +144,11 @@ public partial class App : Application
                 var focusItem = new NativeMenuItem((sbConfig.FocusModeActive ? "    ✓ " : "       ") + focusName + focusKey);
                 focusItem.Click += (s, e) => ScreenBrightnessService.ToggleFocusMode();
                 trayIcon.Menu.Items.Add(focusItem);
-                trayIcon.Menu.Items.Add(BuildGamingModeMenu());
                 trayIcon.Menu.Items.Add(new NativeMenuItemSeparator());
             }
+
+            // The crosshair does not need brightness control, so Gaming Mode is always here.
+            trayIcon.Menu.Items.Add(BuildGamingModeMenu());
 
             var orgItem = new NativeMenuItem("Desktop Organizer");
             orgItem.Click += current.DesktopOrganizer_Clicked;
@@ -169,7 +176,7 @@ public partial class App : Application
                 trayIcon.Menu.Items.Add(new NativeMenuItemSeparator());
             }
 
-            var openItem = new NativeMenuItem("Custom Shortcut Keys");
+            var openItem = new NativeMenuItem("Shortcuts");
             openItem.Click += current.OpenKeybinds_Clicked;
             trayIcon.Menu.Items.Add(openItem);
 
@@ -193,68 +200,37 @@ public partial class App : Application
     private const string Unchecked = "    ";
 
     /// <summary>
-    /// Tray > Gaming Mode: every crosshair option. Only added while brightness control is active (the
-    /// caller's block), so it appears once the display disclaimer was accepted.
+    /// Tray > Gaming Mode: only the three switches you flip while playing and the way to everything else.
+    /// Style, size, colours and the games list live in Crosshair settings. A warning or "Add this game" shows
+    /// only when it is useful right now. Always in the menu: the crosshair works without brightness control.
     /// </summary>
     internal static NativeMenuItem BuildGamingModeMenu()
     {
         var s = ScreenBrightnessService.GetCrosshairSettings();
         var menu = new NativeMenu();
 
-        var toggle = new NativeMenuItem((s.Enabled ? Checked : Unchecked) + "Crosshair");
-        toggle.Click += (_, _) => ScreenBrightnessService.SetCrosshairEnabled(!s.Enabled);
-        menu.Items.Add(toggle);
-        menu.Items.Add(new NativeMenuItemSeparator());
-
-        menu.Items.Add(new NativeMenuItem("Style") { IsEnabled = false });
-        foreach (var (style, name) in GamingCrosshair.Styles)
+        void Add(string text, System.Action click)
         {
-            var captured = style;
-            var item = new NativeMenuItem((s.Style == style ? Checked : Unchecked) + name);
-            item.Click += (_, _) => ScreenBrightnessService.SetCrosshairStyle(captured);
+            var item = new NativeMenuItem(text);
+            item.Click += (_, _) => click();
             menu.Items.Add(item);
         }
-        menu.Items.Add(new NativeMenuItemSeparator());
 
-        menu.Items.Add(new NativeMenuItem("Colour") { IsEnabled = false });
-        foreach (var (name, hex) in GamingCrosshair.Palette)
+        var fullscreenGame = GamingCrosshairOverlay.ExclusiveFullscreenGame;
+        if (fullscreenGame != null)
         {
-            var captured = hex;
-            bool selected = s.Color == GamingCrosshair.ParseColor(hex);
-            var item = new NativeMenuItem((selected ? Checked : Unchecked) + name);
-            item.Click += (_, _) => ScreenBrightnessService.SetCrosshairColor(captured);
-            menu.Items.Add(item);
+            Add("⚠ " + System.IO.Path.GetFileNameWithoutExtension(fullscreenGame) + " hides the crosshair: how to fix it…", () => CrosshairSettingsWindow.Open());
         }
-        var auto = new NativeMenuItem((s.AutoContrast ? Checked : Unchecked) + "Automatic contrast");
-        auto.Click += (_, _) => ScreenBrightnessService.SetCrosshairAutoContrast(!s.AutoContrast);
-        menu.Items.Add(auto);
-        menu.Items.Add(new NativeMenuItemSeparator());
-
-        var onlyGames = new NativeMenuItem((s.OnlyInGames ? Checked : Unchecked) + "Only while a listed game is in front");
-        onlyGames.Click += (_, _) => ScreenBrightnessService.SetCrosshairOnlyInGames(!s.OnlyInGames);
-        menu.Items.Add(onlyGames);
-
-        menu.Items.Add(new NativeMenuItem("Games") { IsEnabled = false });
-        foreach (var game in s.Games)
-        {
-            var captured = game;
-            var item = new NativeMenuItem(Unchecked + "Remove " + System.IO.Path.GetFileNameWithoutExtension(game));
-            item.Click += (_, _) => ScreenBrightnessService.RemoveCrosshairGame(captured);
-            menu.Items.Add(item);
-        }
+        Add((s.Enabled ? Checked : Unchecked) + "Crosshair", () => ScreenBrightnessService.SetCrosshairEnabled(!s.Enabled));
+        Add((s.AutoContrast ? Checked : Unchecked) + "Automatic colour", () => ScreenBrightnessService.SetCrosshairAutoContrast(!s.AutoContrast));
+        Add((s.OnlyInGames ? Checked : Unchecked) + "Only in my games", () => ScreenBrightnessService.SetCrosshairOnlyInGames(!s.OnlyInGames));
         var candidate = GamingCrosshairOverlay.LastGameCandidate;
-        if (candidate != null && !GamingCrosshair.IsListedGame(candidate, s.Games))
+        if (s.OnlyInGames && candidate != null && !GamingCrosshair.IsListedGame(candidate, s.Games))
         {
-            var add = new NativeMenuItem(Unchecked + "Add " + System.IO.Path.GetFileNameWithoutExtension(candidate));
-            add.Click += (_, _) => ScreenBrightnessService.AddCrosshairGame(candidate);
-            menu.Items.Add(add);
-        }
-        else if (s.Games.Count == 0)
-        {
-            menu.Items.Add(new NativeMenuItem(Unchecked + "Open a game, then come back here to add it") { IsEnabled = false });
+            Add(Unchecked + "Add " + System.IO.Path.GetFileNameWithoutExtension(candidate) + " to my games", () => ScreenBrightnessService.AddCrosshairGame(candidate));
         }
         menu.Items.Add(new NativeMenuItemSeparator());
-        menu.Items.Add(new NativeMenuItem("Games must run in borderless or windowed mode") { IsEnabled = false });
+        Add(Unchecked + "Crosshair settings…", () => CrosshairSettingsWindow.Open());
 
         return new NativeMenuItem("Gaming Mode") { Menu = menu };
     }
@@ -380,6 +356,7 @@ public partial class App : Application
     public override void OnFrameworkInitializationCompleted()
     {
         KeyPulse.Program.LogDebug("OnFrameworkInitializationCompleted started");
+        RegisterHelpBadgeKeyboardTips();
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var args = System.Environment.GetCommandLineArgs();
@@ -444,6 +421,7 @@ public partial class App : Application
 
                 DesktopOrganizerService.EnsureAutoSnapshotScheduler();
                 GamingCrosshairOverlay.CandidateChanged += () => UpdateTrayQuickActions(null);
+                GamingCrosshairOverlay.ExclusiveFullscreenChanged += () => UpdateTrayQuickActions(null);
                 GamingCrosshairOverlay.Start();
                 _ = DesktopOrganizerService.LogDesktopShellHealthAsync();
                 _ = System.Threading.Tasks.Task.Run(async () =>
@@ -452,16 +430,19 @@ public partial class App : Application
                     Program.ClearPostUpdateCanary();
                 });
 
-                var appCfg = ConfigStore.Load(out _, out _);
-                if (!Program.IsDevMode && appCfg.AutoCheckForUpdates)
+                // Audit #2: the loop always runs and reads the CURRENT settings before every check, the first
+                // one included. It used to start only when automatic checks were on at boot (turning them on
+                // did nothing until a restart) and its first check used the boot-time copy (a channel or
+                // on/off change made in the first 10 minutes was ignored).
+                if (!Program.IsDevMode)
                 {
                     _ = System.Threading.Tasks.Task.Run(async () =>
                     {
-                        await System.Threading.Tasks.Task.Delay(TimeSpan.FromMinutes(10));
-                        await CheckForUpdatesOnBootAsync(mw, appCfg);
+                        var delay = TimeSpan.FromMinutes(10);
                         while (true)
                         {
-                            await System.Threading.Tasks.Task.Delay(TimeSpan.FromHours(24));
+                            await System.Threading.Tasks.Task.Delay(delay);
+                            delay = TimeSpan.FromHours(24);
                             var currentCfg = ConfigStore.Load(out _, out _);
                             if (currentCfg.AutoCheckForUpdates)
                             {
@@ -481,6 +462,22 @@ public partial class App : Application
 
         base.OnFrameworkInitializationCompleted();
         KeyPulse.Program.LogDebug("OnFrameworkInitializationCompleted finished");
+    }
+
+    /// <summary>
+    /// UX audit #4: a "?" help badge shows its tool tip while it has keyboard focus, so its text is
+    /// readable without a mouse (Avalonia opens tool tips on hover only).
+    /// </summary>
+    private static void RegisterHelpBadgeKeyboardTips()
+    {
+        Avalonia.Input.InputElement.GotFocusEvent.AddClassHandler<Border>((badge, _) =>
+        {
+            if (badge.Classes.Contains("HelpBadge")) ToolTip.SetIsOpen(badge, true);
+        });
+        Avalonia.Input.InputElement.LostFocusEvent.AddClassHandler<Border>((badge, _) =>
+        {
+            if (badge.Classes.Contains("HelpBadge")) ToolTip.SetIsOpen(badge, false);
+        });
     }
 
     private static async System.Threading.Tasks.Task CheckForUpdatesOnBootAsync(MainWindow mw, AppConfig config)
@@ -508,7 +505,7 @@ public partial class App : Application
                             var icons = TrayIcon.GetIcons(app);
                             if (icons != null && icons.Count > 0)
                             {
-                                icons[0].ToolTipText = $"KeyPulse (v{result.LatestVersion} update available - open Custom Shortcut Keys from the tray to view)";
+                                icons[0].ToolTipText = $"KeyPulse (v{result.LatestVersion} update available - open Shortcuts from the tray to view)";
                             }
                         }
                     });
@@ -538,7 +535,7 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// Left-click on the tray icon: Custom Shortcut Keys by default, or the Brightness slider when the
+    /// Left-click on the tray icon: Shortcuts by default, or the Brightness slider when the
     /// user chose that in Settings > Brightness (and brightness control is on).
     /// </summary>
     public void TrayIcon_LeftClicked(object? sender, System.EventArgs e)
@@ -572,15 +569,36 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop && (desktop.MainWindow as MainWindow ?? HiddenWindow) is MainWindow mw)
         {
+            // Tray navigation hides the shortcuts window behind it (documented tray behaviour); Settings then
+            // opens on its own. From the main window's Settings button it opens over the main window instead.
+            if (mw.IsVisible) mw.Hide();
             mw.Settings_Click(null, new Avalonia.Interactivity.RoutedEventArgs());
         }
     }
 
-    public void Exit_Clicked(object? sender, System.EventArgs e)
+    public async void Exit_Clicked(object? sender, System.EventArgs e)
     {
+        // UX audit #13: a tray click (sender set) asks before dropping a half-edited shortcut. Exit
+        // requests from the installer / IPC (sender null) never wait on a dialog.
+        if (sender != null && !IsExiting
+            && ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktopLifetime
+            && (desktopLifetime.MainWindow as MainWindow ?? HiddenWindow) is MainWindow mainWindow)
+        {
+            try
+            {
+                if (!await mainWindow.ConfirmExitWithPendingEditAsync()) return;
+            }
+            catch (System.Exception ex)
+            {
+                KeyPulse.Program.LogDebug("Exit prompt failed: " + ex.Message);
+            }
+        }
+
         IsExiting = true;
+        CrosshairSettingsWindow.CommitPendingSliders();
+        GamingCrosshairOverlay.Stop();
         ConfigStore.Flush();
-        ScreenBrightnessService.FlushConfig();
+        ScreenBrightnessService.FlushConfigToDisk();
         // Short wait: a single DDC transaction finishes well within it, and if one is still running
         // the handles are left for process teardown instead of being destroyed mid-transaction.
         try { ScreenBrightnessService.InvalidateAllSessions(ExitBusLockTimeoutMs); } catch { }

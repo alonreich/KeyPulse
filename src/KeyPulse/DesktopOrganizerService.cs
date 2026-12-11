@@ -1026,7 +1026,8 @@ namespace KeyPulse
             }
             catch (Exception ex)
             {
-                error = "Failed to capture icons: " + ex.Message;
+                Program.LogDebug("Capturing desktop icons failed: " + ex);
+                error = "Couldn't read the desktop icons. Make sure Explorer is running, then try again.";
                 return null;
             }
             finally
@@ -1367,7 +1368,8 @@ namespace KeyPulse
             }
             catch (Exception ex)
             {
-                report = "Restore failed: " + ex.Message;
+                Program.LogDebug("Desktop layout restore failed: " + ex);
+                report = "Couldn't move the desktop icons. Make sure Explorer is running, then try again.";
                 return false;
             }
             finally

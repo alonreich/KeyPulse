@@ -550,7 +550,7 @@ namespace KeyPulse.Tests
             Assert.AreEqual(50, balanced.Targets[0].Brightness);
             Assert.AreEqual(50, balanced.Targets[1].Brightness);
 
-            var daylight = cfg.Profiles.First(p => p.Name.Contains("Daylight"));
+            var daylight = cfg.Profiles.First(p => p.Name == "Bright");
             Assert.AreEqual(75, daylight.Targets[0].Brightness);
             Assert.AreEqual(75, daylight.Targets[1].Brightness);
         }

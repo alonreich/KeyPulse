@@ -20,7 +20,7 @@ namespace KeyPulse
         /// <summary>Test seam: replaces HotkeyManager.Unregister.</summary>
         internal static Action<int>? UnregisterOverrideForTesting;
 
-        private static bool Register(string combo, Action callback, out int id)
+        private static bool Register(string combo, Action callback, string owner, out int id)
         {
             var overrideRegister = RegisterOverrideForTesting;
             if (overrideRegister != null)
@@ -29,7 +29,7 @@ namespace KeyPulse
                 id = newId;
                 return ok;
             }
-            return HotkeyManager.Register(combo, callback, out id);
+            return HotkeyManager.Register(combo, callback, out id, owner);
         }
 
         private static void Unregister(int id)
@@ -68,7 +68,7 @@ namespace KeyPulse
                     continue;
                 }
 
-                if (Register(orig, callback, out var newId))
+                if (Register(orig, callback, string.IsNullOrWhiteSpace(entry.DisplayName) ? entry.ActionTitle : entry.DisplayName, out var newId))
                 {
                     entry.RegisteredHotkeyIds[norm] = newId;
                     entry.ComboStatuses[norm] = "Active";

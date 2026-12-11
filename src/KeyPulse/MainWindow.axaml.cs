@@ -72,7 +72,8 @@ namespace KeyPulse
         private int _actionErrorRepeatCount;
         private Avalonia.Threading.DispatcherTimer? _actionErrorCloseTimer;
         private bool _actionErrorPointerInside;
-        private Action<int, bool, bool, bool, bool>? _rawKeyHandler;
+        private readonly ShortcutCaptureSession _keyCapture = new();
+        private string _keyTextBeforeCapture = string.Empty;
 
         /// <summary>
         /// ISSUE_19: target staged from Explorer's "Add to KeyPulse" context menu. Everything is
@@ -119,8 +120,18 @@ namespace KeyPulse
             var keyCombo = this.FindControl<TextBox>("KeyCombo");
             if (keyCombo != null)
             {
-                keyCombo.GotFocus += (s, e) => HotkeyManager.EnableCaptureHook();
-                keyCombo.LostFocus += (s, e) => HotkeyManager.DisableCaptureHook();
+                keyCombo.GotFocus += (s, e) =>
+                {
+                    _keyCapture.Reset();
+                    HotkeyManager.EnableCaptureHook();
+                };
+                keyCombo.LostFocus += (s, e) =>
+                {
+                    RevertUnfinishedCapture(keyCombo);
+                    HotkeyManager.DisableCaptureHook();
+                };
+                HotkeyManager.HotkeyPressedDuringCapture += OnHotkeyDuringCapture;
+                keyCombo.AddHandler(KeyUpEvent, KeyCombo_KeyUp, Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
             }
 
             this.Deactivated += (s, e) => HotkeyManager.DisableCaptureHook();
@@ -139,30 +150,6 @@ namespace KeyPulse
                 targetText.TextChanged += TargetText_TextChanged;
             }
 
-            _rawKeyHandler = (vk, ctrl, alt, shift, win) =>
-            {
-                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-                {
-                    if (keyCombo == null || !keyCombo.IsFocused) return;
-
-                    var parts = new System.Collections.Generic.List<string>();
-                    if (ctrl) parts.Add("Ctrl");
-                    if (alt) parts.Add("Alt");
-                    if (shift) parts.Add("Shift");
-                    if (win) parts.Add("Win");
-
-                    bool isModifierOnly = (vk == 0x10 || vk == 0x11 || vk == 0x12 || vk == 0x5B || vk == 0x5C || vk == 0xA0 || vk == 0xA1 || vk == 0xA2 || vk == 0xA3 || vk == 0xA4 || vk == 0xA5);
-
-                    if (!isModifierOnly) parts.Add(HotkeyManager.VirtualKeyToName((uint)vk));
-
-                    var txt = string.Join("+", parts);
-                    if (isModifierOnly && parts.Count > 0) txt += "+";
-
-                    keyCombo.Text = txt;
-                });
-            };
-            HotkeyManager.OnRawKey += _rawKeyHandler;
-
             InputSimulator.TypingStarted += OnTypingStarted;
             InputSimulator.TypingProgressChanged += OnTypingProgress;
             InputSimulator.TypingFinished += OnTypingFinished;
@@ -170,6 +157,9 @@ namespace KeyPulse
             CryptoHelper.ProtectionFailed += OnTargetProtectionFailed;
             ConfigStore.BackgroundSaveFailed += OnBackgroundSaveFailed;
             ConfigStore.BackgroundSaveRecovered += OnBackgroundSaveRecovered;
+            ScreenBrightnessService.SaveFailed += OnBrightnessSaveFailed;
+            ScreenBrightnessService.LoadNoticeAvailable += ShowBrightnessLoadNotice;
+            Avalonia.Threading.Dispatcher.UIThread.Post(ShowBrightnessLoadNotice);
 
             var firstRun = !File.Exists(ConfigPath);
             LoadConfig();
@@ -437,6 +427,8 @@ namespace KeyPulse
                     message += "\n\nKeyPulse will not save over it until this is resolved, so nothing is lost.";
                 }
 
+                var brightnessNotice = ScreenBrightnessService.ConsumeLoadNotice(); // one window for both
+                if (brightnessNotice != null) message += "\n\n" + brightnessNotice;
                 ShowActionMessage("KeyPulse settings problem", "Your shortcuts could not be loaded", message, true);
                 return;
             }
@@ -896,10 +888,13 @@ namespace KeyPulse
                 DesktopOrganizerWindowY = source.DesktopOrganizerWindowY,
                 DesktopOrganizerWindowWidth = source.DesktopOrganizerWindowWidth,
                 DesktopOrganizerWindowHeight = source.DesktopOrganizerWindowHeight,
+                DesktopOrganizerWindowState = source.DesktopOrganizerWindowState,
                 ScreenBrightnessWindowX = source.ScreenBrightnessWindowX,
                 ScreenBrightnessWindowY = source.ScreenBrightnessWindowY,
                 ScreenBrightnessWindowWidth = source.ScreenBrightnessWindowWidth,
                 ScreenBrightnessWindowHeight = source.ScreenBrightnessWindowHeight,
+                ScreenBrightnessWindowState = source.ScreenBrightnessWindowState,
+                ScreenBrightnessWindowTab = source.ScreenBrightnessWindowTab,
                 UseGoogleChromeForUrls = source.UseGoogleChromeForUrls,
                 LaunchOnBoot = source.LaunchOnBoot,
                 SoundEnabled = source.SoundEnabled,
@@ -1230,6 +1225,15 @@ namespace KeyPulse
         /// </summary>
         private static void ApplyConflictHint(HotkeyEntry entry, string conflictingCombo)
         {
+            // KeyPulse itself may hold the key (a brightness key, for example): say so instead of blaming another app.
+            var own = HotkeyManager.DescribeOwnerInKeyPulse(conflictingCombo);
+            if (own != null)
+            {
+                entry.SuggestedForCombo = string.Empty;
+                entry.StatusHint = $"{conflictingCombo} is already used in KeyPulse by \"{own}\". Change one of the two.";
+                return;
+            }
+
             var normalizedCombo = NormalizeComboKey(conflictingCombo);
             if (string.Equals(entry.SuggestedForCombo, normalizedCombo, StringComparison.OrdinalIgnoreCase)
                 && !string.IsNullOrWhiteSpace(entry.StatusHint))
@@ -1560,6 +1564,7 @@ namespace KeyPulse
             try
             {
                 var app = Application.Current;
+                if (ThemeBrushes.Get(resourceKey) is Avalonia.Media.IBrush live) return live;
                 if (app != null)
                 {
                     if (app.TryGetResource(resourceKey, app.ActualThemeVariant, out var themed) && themed is Avalonia.Media.IBrush themedBrush)
@@ -1584,19 +1589,19 @@ namespace KeyPulse
                 "AppTextMutedBrush" => new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(isDark ? "#b6c2d0" : "#475569")),
                 "AppInputBrush" => new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(isDark ? "#111827" : "#ffffff")),
                 "AppHoverBrush" => new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(isDark ? "#27364d" : "#e2e8f0")),
-                "AppSelectedBrush" => new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(isDark ? "#1d4ed833" : "#bfdbfe")),
+                "AppSelectedBrush" => new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(isDark ? "#1d4ed855" : "#bfdbfe")),
                 "AppAccentBrush" => new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(isDark ? "#60a5fa" : "#2563eb")),
                 "AppAccentStrongBrush" => new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#2563eb")),
                 "AppAccentPressedBrush" => new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#1d4ed8")),
                 "AppSuccessBrush" => new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(isDark ? "#22c55e" : "#15803d")),
-                "AppSuccessSoftBrush" => new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#86efac")),
+                "AppSuccessSoftBrush" => new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(isDark ? "#86efac" : "#166534")),
                 "AppWarningBrush" => new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(isDark ? "#f59e0b" : "#b45309")),
                 "AppDangerBrush" => new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(isDark ? "#f87171" : "#b91c1c")),
                 _ => new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(isDark ? "#f8fafc" : "#0f172a"))
             };
         }
 
-        private Window CreateAppDialog(string title, double width, double height, double minWidth, double minHeight, WindowStartupLocation startupLocation, bool canResize = true, bool topmost = false)
+        private Window CreateAppDialog(string title, double width, double height, double minWidth, double minHeight, WindowStartupLocation startupLocation, bool canResize = true, bool topmost = false, bool handleEscape = true)
         {
             var win = new Window
             {
@@ -1610,14 +1615,22 @@ namespace KeyPulse
                 CanResize = canResize,
                 Icon = this.Icon
             };
-            win.KeyDown += (s, e) =>
+            // UX audit #8: a dialog the user cannot resize grows to fit its text, so long names, large
+            // text scaling or translated copy never push its buttons out of view.
+            if (!canResize) win.SizeToContent = SizeToContent.Height;
+            // Settings passes handleEscape: false and runs its own Esc logic (clear search first, then close);
+            // this handler used to run first and close the window even with a search typed in.
+            if (handleEscape)
             {
-                if (e.Key == Avalonia.Input.Key.Escape)
+                win.KeyDown += (s, e) =>
                 {
-                    e.Handled = true;
-                    win.Close();
-                }
-            };
+                    if (e.Key == Avalonia.Input.Key.Escape)
+                    {
+                        e.Handled = true;
+                        win.Close();
+                    }
+                };
+            }
             return win;
         }
 
@@ -1782,82 +1795,15 @@ namespace KeyPulse
             return string.Join("+", combo.Split('+', StringSplitOptions.RemoveEmptyEntries).Select(p => p.Trim().ToLowerInvariant()));
         }
 
-        private static bool ValidateHotkeyFormat(string? combo, bool checkAvailability, out string error, bool allowRiskyShortcut = false)
-        {
-            error = string.Empty;
-
-            if (string.IsNullOrWhiteSpace(combo))
-            {
-                error = "Shortcut required";
-                return false;
-            }
-
-            if (combo.EndsWith("+", StringComparison.Ordinal))
-            {
-                error = "Press a non-modifier key";
-                return false;
-            }
-
-            if (!HotkeyManager.TryParseCombo(combo, out var modifiers, out var vk))
-            {
-                error = "Invalid shortcut";
-                return false;
-            }
-
-            if (HotkeyManager.IsTypingKeyWithoutModifier(combo))
-            {
-                error = "Use Ctrl, Alt, Shift, or Win with normal typing keys";
-                return false;
-            }
-
-            if (!allowRiskyShortcut && IsRiskyTypingShortcut(modifiers, vk, out var riskyError))
-            {
-                error = riskyError;
-                return false;
-            }
-
-            if (checkAvailability && !HotkeyManager.Probe(combo))
-            {
-                error = "Shortcut already taken by Windows or another app";
-                return false;
-            }
-
-            return true;
-        }
-
-        private static bool IsRiskyTypingShortcut(uint modifiers, uint vk, out string error)
-        {
-            error = string.Empty;
-            if (!HotkeyManager.IsTypingVirtualKey(vk)) return false;
-            if ((modifiers & HotkeyManager.ModWin) != 0) return false;
-
-            if (modifiers == HotkeyManager.ModShift)
-            {
-                error = "Shift plus a typing key conflicts with normal typing";
-                return true;
-            }
-
-            if (modifiers == HotkeyManager.ModCtrl)
-            {
-                error = "Ctrl plus a typing key conflicts with common app shortcuts";
-                return true;
-            }
-
-            if (modifiers == HotkeyManager.ModAlt)
-            {
-                error = "Alt plus a typing key conflicts with app menus";
-                return true;
-            }
-
-            return false;
-        }
+        private static bool ValidateHotkeyFormat(string? combo, bool checkAvailability, out string error, bool allowRiskyShortcut = false) =>
+            ShortcutRules.Validate(combo, checkAvailability, out error, allowRiskyShortcut);
 
         private static bool IsRiskyTypingShortcut(string? combo, out string error)
         {
             error = string.Empty;
             if (string.IsNullOrWhiteSpace(combo)) return false;
             if (!HotkeyManager.TryParseCombo(combo, out var modifiers, out var vk)) return false;
-            return IsRiskyTypingShortcut(modifiers, vk, out error);
+            return ShortcutRules.IsRiskyTyping(modifiers, vk, out error);
         }
 
         private bool IsNewRiskyComboApproved(string combo)
@@ -1873,7 +1819,7 @@ namespace KeyPulse
             _showingRiskyShortcutWarning = true;
             try
             {
-                var w = CreateAppDialog("Risky Shortcut", 520, 270, 460, 230, WindowStartupLocation.CenterOwner, false);
+                var w = CreateAppDialog("Risky shortcut", 520, 270, 460, 230, WindowStartupLocation.CenterOwner, false);
                 var grid = new Grid
                 {
                     Margin = new Avalonia.Thickness(20),
@@ -2598,13 +2544,23 @@ namespace KeyPulse
             });
         }
 
+        private static Window? _updateWindow;
+
         public void ShowUpdateNotification(UpdateCheckResult result)
         {
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
                 try
                 {
-                    var updateWin = CreateAppDialog("KeyPulse - Update Available", 560, 440, 500, 360, WindowStartupLocation.CenterScreen, true, true);
+                    // One update window, however often the check runs.
+                    if (_updateWindow != null)
+                    {
+                        if (_updateWindow.WindowState == Avalonia.Controls.WindowState.Minimized) _updateWindow.WindowState = Avalonia.Controls.WindowState.Normal;
+                        _updateWindow.Activate();
+                        return;
+                    }
+
+                    var updateWin = CreateAppDialog("Update available", 560, 440, 500, 360, WindowStartupLocation.CenterScreen, true, true);
                     var sp = CreateDialogPanel(10);
 
                     var heading = new Avalonia.Controls.TextBlock
@@ -2846,6 +2802,8 @@ namespace KeyPulse
                     sp.Children.Add(btnPanel);
 
                     updateWin.Content = sp;
+                    updateWin.Closed += (_, _) => _updateWindow = null;
+                    _updateWindow = updateWin;
                     updateWin.Show();
                 }
                 catch (Exception ex)
@@ -3121,23 +3079,18 @@ namespace KeyPulse
             var entry = _editingEntry;
 
             var keyText = this.FindControl<TextBox>("KeyCombo")?.Text?.Trim() ?? string.Empty;
-            if (!string.IsNullOrWhiteSpace(keyText))
+            if (keyText.EndsWith("+", StringComparison.Ordinal))
             {
-                if (keyText.EndsWith("+", StringComparison.Ordinal))
-                {
-                    SetFieldError("KeyCombo", "Enter a complete shortcut");
-                    Program.PlaySound("error");
-                    return false;
-                }
-
-                var normalizedNewCombo = NormalizeComboKey(keyText);
-                if (!_editorCombos.Any(c => string.Equals(NormalizeComboKey(c), normalizedNewCombo, StringComparison.OrdinalIgnoreCase)))
-                {
-                    _editorCombos.Add(keyText);
-                }
+                SetFieldError("KeyCombo", "Enter a complete shortcut");
+                Program.PlaySound("error");
+                return false;
             }
 
-            foreach (var combo in _editorCombos)
+            // UX audit #1 / #7: the typed key is checked on a COPY. A rejected key never lingers
+            // unseen in _editorCombos, and on a one-key row it replaces the old key.
+            var combos = BuildEditorCombos(keyText, entry);
+
+            foreach (var combo in combos)
             {
                 var norm = NormalizeComboKey(combo);
                 var duplicate = Hotkeys.FirstOrDefault(h => !ReferenceEquals(h, entry) &&
@@ -3158,7 +3111,6 @@ namespace KeyPulse
                 return false;
             }
 
-            var combos = new List<string>(_editorCombos);
             var newAction = (ActionType)actionCombo.SelectedIndex;
             var rawTarget = this.FindControl<TextBox>("TargetText")?.Text ?? string.Empty;
             var customName = this.FindControl<TextBox>("ActionNameText")?.Text?.Trim() ?? string.Empty;
@@ -3226,11 +3178,48 @@ namespace KeyPulse
             entry.IsTargetObfuscated = obfuscate;
             entry.AddToQuickActionMenu = quickAction;
 
+            if (ReferenceEquals(_editingEntry, entry))
+            {
+                _editorCombos.Clear();
+                _editorCombos.AddRange(combos);
+                RefreshComboChips();
+                _loadingEditorFields = true;
+                try { if (this.FindControl<TextBox>("KeyCombo") is TextBox keyBox) keyBox.Text = string.Empty; }
+                finally { _loadingEditorFields = false; }
+            }
+
             ApplyHotkeys();
             RefreshVisibleHotkeys();
             SaveConfig();
             UpdateEditorModeText();
             return true;
+        }
+
+        /// <summary>
+        /// UX audit #7: while a one-key row is edited and its key chip is untouched, the key typed in the
+        /// shortcut box REPLACES that key. "+ Add Key" (or a row that already has several keys) adds.
+        /// </summary>
+        private bool TypedKeyReplacesExisting(HotkeyEntry? editing) =>
+            editing != null
+            && editing.KeyCombinations.Count == 1
+            && _editorCombos.Count == 1
+            && string.Equals(NormalizeComboKey(_editorCombos[0]), NormalizeComboKey(editing.KeyCombinations[0]), StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// The key list a save would write: the chips plus the key in the shortcut box. Built on a copy so
+        /// a save that fails validation leaves the chips exactly as the user sees them (UX audit #1).
+        /// </summary>
+        private List<string> BuildEditorCombos(string typedKey, HotkeyEntry? editing)
+        {
+            var combos = new List<string>(_editorCombos);
+            if (string.IsNullOrWhiteSpace(typedKey)) return combos;
+
+            var normalized = NormalizeComboKey(typedKey);
+            if (combos.Any(c => string.Equals(NormalizeComboKey(c), normalized, StringComparison.OrdinalIgnoreCase))) return combos;
+
+            if (TypedKeyReplacesExisting(editing)) combos.Clear();
+            combos.Add(typedKey);
+            return combos;
         }
 
         private async System.Threading.Tasks.Task<bool> EnsureRiskyShortcutApprovedAsync(string combo)
@@ -3289,7 +3278,7 @@ namespace KeyPulse
                 {
                     Classes = { "TagBadge" },
                     Margin = new Thickness(0, 2, 6, 2),
-                    Padding = new Thickness(8, 3, 6, 3),
+                    Padding = new Thickness(8, 1, 2, 1),
                     CornerRadius = new CornerRadius(4),
                     Background = AppBrush("AppPanelRaisedBrush"),
                     BorderBrush = AppBrush("AppBorderBrush"),
@@ -3315,10 +3304,11 @@ namespace KeyPulse
                 var removeBtn = new Button
                 {
                     Content = "✕",
-                    Padding = new Thickness(2, 0, 2, 0),
+                    Padding = new Thickness(0),
                     Margin = new Thickness(2, 0, 0, 0),
-                    MinHeight = 16,
-                    MinWidth = 16,
+                    // UX audit #12: at least the WCAG 2.2 24 x 24 px target size.
+                    MinHeight = 24,
+                    MinWidth = 24,
                     FontSize = 11,
                     Background = Avalonia.Media.Brushes.Transparent,
                     BorderThickness = new Thickness(0),
@@ -3415,30 +3405,24 @@ namespace KeyPulse
                 return;
             }
 
-            if (!string.IsNullOrWhiteSpace(combo))
+            if (combo.EndsWith("+", StringComparison.Ordinal))
             {
-                if (combo.EndsWith("+", StringComparison.Ordinal))
-                {
-                    SetFieldError("KeyCombo", "Enter a complete shortcut");
-                    Program.PlaySound("error");
-                    return;
-                }
-
-                var normalizedNewCombo = NormalizeComboKey(combo);
-                if (!_editorCombos.Any(c => string.Equals(NormalizeComboKey(c), normalizedNewCombo, StringComparison.OrdinalIgnoreCase)))
-                {
-                    _editorCombos.Add(combo);
-                }
+                SetFieldError("KeyCombo", "Enter a complete shortcut");
+                Program.PlaySound("error");
+                return;
             }
 
-            foreach (var c in _editorCombos)
+            // UX audit #1: validate a copy; a rejected key must not stay hidden in _editorCombos.
+            var newCombos = BuildEditorCombos(combo, null);
+
+            foreach (var c in newCombos)
             {
                 var norm = NormalizeComboKey(c);
                 var existingEntry = Hotkeys.FirstOrDefault(h => !ReferenceEquals(h, _editingEntry) &&
                     h.KeyCombinations.Any(existing => string.Equals(NormalizeComboKey(existing), norm, StringComparison.OrdinalIgnoreCase)));
                 if (existingEntry != null)
                 {
-                    SetFieldError("KeyCombo", $"Shortcut '{c}' already exists. Select it in the table below to edit or change its action.");
+                    SetFieldError("KeyCombo", $"{c} is already used by \"{existingEntry.ActionTitle}\". Press other keys, or select that row to change it.");
                     if (this.FindControl<ListBox>("HotkeyList") is ListBox existingList)
                     {
                         existingList.ScrollIntoView(existingEntry);
@@ -3449,7 +3433,7 @@ namespace KeyPulse
             }
 
             var allowRiskyShortcut = false;
-            foreach (var c in _editorCombos)
+            foreach (var c in newCombos)
             {
                 var isApproved = IsNewRiskyComboApproved(c);
                 if (!ValidateHotkeyFormat(c, !isEditing, out var hotkeyError, isApproved))
@@ -3496,7 +3480,7 @@ namespace KeyPulse
             var entry = new HotkeyEntry
             {
                 DisplayName = customName,
-                KeyCombinations = new List<string>(_editorCombos),
+                KeyCombinations = newCombos,
                 Action = actionType,
                 Target = normalizedTarget,
                 IsEnabled = true,
@@ -3590,15 +3574,91 @@ namespace KeyPulse
             }
         }
 
+        /// <summary>True when the editor holds a new shortcut the user started but has not added.</summary>
+        private bool HasNewShortcutDraft()
+        {
+            if (_editingEntry != null) return false;
+            var typedKey = this.FindControl<TextBox>("KeyCombo")?.Text?.Trim() ?? string.Empty;
+            var target = this.FindControl<TextBox>("TargetText")?.Text?.Trim() ?? string.Empty;
+            return typedKey.Length > 0 || target.Length > 0 || _editorCombos.Count > 0;
+        }
+
+        /// <summary>
+        /// UX audit #13: tray > Exit asks before throwing away a half-edited shortcut. Returns true when
+        /// KeyPulse may exit (nothing pending, saved, or discarded), false to stay open.
+        /// </summary>
+        public async System.Threading.Tasks.Task<bool> ConfirmExitWithPendingEditAsync()
+        {
+            bool editingChanged = _editingEntry is HotkeyEntry editing && HasUncommittedEditorChanges(editing);
+            bool draft = !editingChanged && HasNewShortcutDraft();
+            if (!editingChanged && !draft) return true;
+
+            BringToFront();
+            var dlg = CreateAppDialog("Exit KeyPulse", 460, 220, 420, 180, WindowStartupLocation.CenterOwner, false, true);
+            var panel = CreateDialogPanel(10);
+            panel.Children.Add(new TextBlock
+            {
+                Text = editingChanged ? "Save changes to this shortcut?" : "Discard the new shortcut?",
+                Classes = { "SectionTitle" },
+                TextWrapping = Avalonia.Media.TextWrapping.Wrap
+            });
+            panel.Children.Add(new TextBlock
+            {
+                Text = editingChanged
+                    ? "You changed a shortcut but did not save it."
+                    : "You started a shortcut but did not add it.",
+                TextWrapping = Avalonia.Media.TextWrapping.Wrap
+            });
+
+            string choice = "cancel";
+            var row = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right, Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
+            var cancel = new Button { Content = "Cancel", Classes = { "Secondary" }, MinWidth = 90 };
+            cancel.Click += (_, _) => { choice = "cancel"; dlg.Close(); };
+            var discard = new Button { Content = editingChanged ? "Discard" : "Exit anyway", Classes = { editingChanged ? "Secondary" : "Danger" }, MinWidth = 90 };
+            discard.Click += (_, _) => { choice = "discard"; dlg.Close(); };
+            row.Children.Add(cancel);
+            row.Children.Add(discard);
+            if (editingChanged)
+            {
+                var save = new Button { Content = "Save", Classes = { "Primary" }, MinWidth = 90 };
+                save.Click += (_, _) => { choice = "save"; dlg.Close(); };
+                row.Children.Add(save);
+                dlg.Opened += (_, _) => save.Focus();
+            }
+            else
+            {
+                dlg.Opened += (_, _) => cancel.Focus();
+            }
+            panel.Children.Add(row);
+            dlg.Content = panel;
+            await ShowDialogOrWindowAsync(dlg);
+
+            if (choice == "discard") return true;
+            if (choice == "save") return await CommitSelectedEditorChangeAsync();
+            return false;
+        }
+
         private bool HasUncommittedEditorChanges(HotkeyEntry editing)
         {
             var currentTarget = this.FindControl<TextBox>("TargetText")?.Text;
             var currentName = this.FindControl<TextBox>("ActionNameText")?.Text?.Trim() ?? string.Empty;
             var actionCombo = this.FindControl<ComboBox>("ActionCombo");
             var currentAction = actionCombo != null && actionCombo.SelectedIndex >= 0 ? (ActionType)actionCombo.SelectedIndex : editing.Action;
-            return !string.Equals(editing.Target, currentTarget, StringComparison.Ordinal)
-                || !string.Equals(editing.DisplayName, currentName, StringComparison.Ordinal)
-                || editing.Action != currentAction;
+            // UX audit #13: keys (typed or chips) and the two check boxes count as edits too, so
+            // switching rows or exiting never drops them silently.
+            var typedKey = this.FindControl<TextBox>("KeyCombo")?.Text?.Trim() ?? string.Empty;
+            var obfuscate = this.FindControl<CheckBox>("ObfuscateCheck")?.IsChecked ?? false;
+            var quickAction = this.FindControl<CheckBox>("QuickActionCheck")?.IsChecked ?? false;
+            var editingCombos = editing.KeyCombinations ?? new List<string>();
+            bool combosChanged = editingCombos.Count != _editorCombos.Count
+                || editingCombos.Where((c, i) => !string.Equals(NormalizeComboKey(c), NormalizeComboKey(_editorCombos[i]), StringComparison.OrdinalIgnoreCase)).Any();
+            return !string.Equals(editing.Target ?? string.Empty, currentTarget ?? string.Empty, StringComparison.Ordinal)
+                || !string.Equals(editing.DisplayName ?? string.Empty, currentName, StringComparison.Ordinal)
+                || editing.Action != currentAction
+                || typedKey.Length > 0
+                || combosChanged
+                || editing.IsTargetObfuscated != obfuscate
+                || editing.AddToQuickActionMenu != quickAction;
         }
 
         private void SelectHotkeyEntry(HotkeyEntry entry)
@@ -3712,7 +3772,9 @@ namespace KeyPulse
                 return;
             }
 
-            editText.Text = $"Editing {_editingEntry.ActionTitle} ({_editingEntry.KeyCombinationsDisplay}) - {_editingEntry.ActionDisplay}. Click Save to apply changes.";
+            editText.Text = TypedKeyReplacesExisting(_editingEntry)
+                ? $"Editing {_editingEntry.ActionTitle}. Press new keys to replace {_editorCombos[0]}, or use + Add Key to add another. Then Save."
+                : $"Editing {_editingEntry.ActionTitle}. New keys are added; remove old ones with ✕. Then Save.";
             editText.IsVisible = true;
         }
 
@@ -3883,7 +3945,7 @@ namespace KeyPulse
         /// <summary>Editor "Delete": removes the row being edited (the row itself only carries On/Off and Run).</summary>
         public void EditorDelete_Click(object? sender, RoutedEventArgs e)
         {
-            if (_editingEntry is HotkeyEntry entry) _ = RemoveEntryAsync(entry);
+            if (_editingEntry is HotkeyEntry entry) RemoveEntryWithUndo(entry);
         }
 
         /// <summary>Editor "Duplicate": starts a copy of the row being edited.</summary>
@@ -3894,20 +3956,93 @@ namespace KeyPulse
 
         public void Remove_Click(object? sender, RoutedEventArgs e)
         {
-            if (sender is Button btn && btn.DataContext is HotkeyEntry entry) _ = RemoveEntryAsync(entry);
+            if (sender is Button btn && btn.DataContext is HotkeyEntry entry) RemoveEntryWithUndo(entry);
         }
 
-        private async System.Threading.Tasks.Task RemoveEntryAsync(HotkeyEntry entry)
+        // UX audit #11: deleting is immediate and undoable (Undo button or Ctrl+Z) instead of a
+        // confirmation dialog. The target file or text is never touched, so nothing is lost.
+        private HotkeyEntry? _lastDeletedEntry;
+        private int _lastDeletedIndex;
+        private Avalonia.Threading.DispatcherTimer? _undoDeleteTimer;
+        private const int UndoDeleteSeconds = 10;
+
+        private void RemoveEntryWithUndo(HotkeyEntry entry)
         {
+            int index = Hotkeys.IndexOf(entry);
+            if (index < 0) return;
+
+            Program.PlaySound("close");
+            if (ReferenceEquals(_editingEntry, entry) || (_creatingDuplicate && entry.IsEditing)) ResetEditor();
+            entry.IsEditing = false;
+            ReleaseRegistration(entry);
+            Hotkeys.Remove(entry);
+            ApplyHotkeys();
+            RefreshVisibleHotkeys();
+            SaveConfig();
+
+            _lastDeletedEntry = entry;
+            _lastDeletedIndex = index;
+            ShowUndoDeleteBar($"Deleted \"{entry.ActionTitle}\" ({entry.KeyCombinationsDisplay})");
+        }
+
+        private void ShowUndoDeleteBar(string message)
+        {
+            if (this.FindControl<TextBlock>("UndoDeleteText") is TextBlock text) text.Text = message;
+            if (this.FindControl<Border>("UndoDeleteBar") is Border bar) bar.IsVisible = true;
+
+            _undoDeleteTimer?.Stop();
+            _undoDeleteTimer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(UndoDeleteSeconds) };
+            _undoDeleteTimer.Tick += (_, _) => HideUndoDeleteBar(forget: true);
+            _undoDeleteTimer.Start();
+        }
+
+        private void HideUndoDeleteBar(bool forget)
+        {
+            _undoDeleteTimer?.Stop();
+            _undoDeleteTimer = null;
+            if (this.FindControl<Border>("UndoDeleteBar") is Border bar) bar.IsVisible = false;
+            if (forget) _lastDeletedEntry = null;
+        }
+
+        public void UndoDelete_Click(object? sender, RoutedEventArgs e) => UndoLastDelete();
+
+        private void UndoLastDelete()
+        {
+            if (_lastDeletedEntry is not HotkeyEntry entry) return;
+
+            var taken = entry.KeyCombinations
+                .FirstOrDefault(c => Hotkeys.Any(h => h.KeyCombinations.Any(x =>
+                    string.Equals(NormalizeComboKey(x), NormalizeComboKey(c), StringComparison.OrdinalIgnoreCase))));
+            if (taken != null)
             {
-                if (!await ConfirmRemoveAsync(entry)) return;
-                Program.PlaySound("close");
-                if (ReferenceEquals(_editingEntry, entry) || (_creatingDuplicate && entry.IsEditing)) ResetEditor();
-                ReleaseRegistration(entry);
-                Hotkeys.Remove(entry);
-                ApplyHotkeys();
-                RefreshVisibleHotkeys();
-                SaveConfig();
+                ShowUndoDeleteBar($"Can't undo: {taken} is now used by another shortcut. Change that one first.");
+                Program.PlaySound("error");
+                return;
+            }
+
+            Hotkeys.Insert(Math.Clamp(_lastDeletedIndex, 0, Hotkeys.Count), entry);
+            ApplyHotkeys();
+            RefreshVisibleHotkeys();
+            SaveConfig();
+            HideUndoDeleteBar(forget: true);
+            Program.PlaySound("click");
+            if (this.FindControl<ListBox>("HotkeyList") is ListBox list) list.ScrollIntoView(entry);
+        }
+
+        /// <summary>UX audit #11: Delete removes the selected row, Ctrl+Z brings back the last one.</summary>
+        public void HotkeyList_KeyDown(object? sender, Avalonia.Input.KeyEventArgs e)
+        {
+            if (e.Source is TextBox) return;
+            if (e.Key == Avalonia.Input.Key.Delete && e.KeyModifiers == Avalonia.Input.KeyModifiers.None
+                && sender is ListBox list && list.SelectedItem is HotkeyEntry entry)
+            {
+                e.Handled = true;
+                RemoveEntryWithUndo(entry);
+            }
+            else if (e.Key == Avalonia.Input.Key.Z && e.KeyModifiers == Avalonia.Input.KeyModifiers.Control && _lastDeletedEntry != null)
+            {
+                e.Handled = true;
+                UndoLastDelete();
             }
         }
 
@@ -3945,7 +4080,7 @@ namespace KeyPulse
                 if (this.FindControl<CheckBox>("QuickActionCheck") is CheckBox quickActionCheck) quickActionCheck.IsChecked = source.AddToQuickActionMenu;
                 if (this.FindControl<Button>("AddButton") is Button addButton)
                 {
-                    addButton.Content = "Add Duplicate";
+                    addButton.Content = "Add copy";
                     addButton.IsVisible = true;
                 }
                 if (this.FindControl<Button>("CancelEditButton") is Button cancelButton)
@@ -3964,71 +4099,6 @@ namespace KeyPulse
             if (this.FindControl<TextBox>("KeyCombo") is TextBox shortcutBox) shortcutBox.Focus();
         }
 
-        private async System.Threading.Tasks.Task<bool> ConfirmRemoveAsync(HotkeyEntry entry)
-        {
-            var w = CreateAppDialog("Remove Shortcut", 420, 190, 380, 170, WindowStartupLocation.CenterOwner, false);
-
-            var grid = new Grid
-            {
-                Margin = new Avalonia.Thickness(20),
-                RowDefinitions = new Avalonia.Controls.RowDefinitions("Auto,Auto,*,Auto")
-            };
-
-            var title = new TextBlock
-            {
-                Text = "Remove this shortcut?",
-                Classes = { "SectionTitle" }
-            };
-            Grid.SetRow(title, 0);
-            grid.Children.Add(title);
-
-            var details = new TextBlock
-            {
-                Text = $"{entry.ActionTitle} ({entry.KeyCombinationsDisplay}) - {entry.ActionDisplay}",
-                TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-                Margin = new Avalonia.Thickness(0, 10, 0, 0)
-            };
-            Grid.SetRow(details, 1);
-            grid.Children.Add(details);
-
-            var warning = new TextBlock
-            {
-                Text = "This removes the shortcut immediately. The target file or text is not deleted.",
-                Classes = { "Muted" },
-                TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-                Margin = new Avalonia.Thickness(0, 8, 0, 12)
-            };
-            Grid.SetRow(warning, 2);
-            grid.Children.Add(warning);
-
-            var buttons = new StackPanel
-            {
-                Orientation = Avalonia.Layout.Orientation.Horizontal,
-                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right,
-                Spacing = 8
-            };
-
-            var cancel = new Button { Content = "Cancel", Classes = { "Secondary" }, MinWidth = 90, TabIndex = 0 };
-            var remove = new Button { Content = "Remove", Classes = { "Danger" }, MinWidth = 90, TabIndex = 1 };
-            buttons.Children.Add(cancel);
-            buttons.Children.Add(remove);
-            Grid.SetRow(buttons, 3);
-            grid.Children.Add(buttons);
-
-            var result = false;
-            cancel.Click += (s, e) => w.Close();
-            remove.Click += (s, e) =>
-            {
-                result = true;
-                w.Close();
-            };
-
-            w.Content = grid;
-            w.Opened += (s, e) => cancel.Focus();
-            await ShowDialogOrWindowAsync(w);
-            return result;
-        }
-
         public void KeyCombo_KeyDown(object? sender, Avalonia.Input.KeyEventArgs e)
         {
             if (e.Key == Avalonia.Input.Key.Tab)
@@ -4037,7 +4107,10 @@ namespace KeyPulse
                 return;
             }
 
-            if (e.Key == Avalonia.Input.Key.Escape || e.Key == Avalonia.Input.Key.Delete || e.Key == Avalonia.Input.Key.Back)
+            // UX audit #6: only a bare Esc / Delete / Backspace clears the box, so combinations such
+            // as Ctrl+Shift+Delete can be recorded.
+            if (e.KeyModifiers == Avalonia.Input.KeyModifiers.None
+                && (e.Key == Avalonia.Input.Key.Escape || e.Key == Avalonia.Input.Key.Delete || e.Key == Avalonia.Input.Key.Back))
             {
                 if (sender is TextBox clearBox) clearBox.Text = string.Empty;
                 SetFieldError("KeyCombo", null);
@@ -4047,49 +4120,46 @@ namespace KeyPulse
 
             e.Handled = true;
 
-            var currentVk = e.Key switch
-            {
-                Avalonia.Input.Key.LeftCtrl => 0xA2,
-                Avalonia.Input.Key.RightCtrl => 0xA3,
-                Avalonia.Input.Key.LeftAlt => 0xA4,
-                Avalonia.Input.Key.RightAlt => 0xA5,
-                Avalonia.Input.Key.LeftShift => 0xA0,
-                Avalonia.Input.Key.RightShift => 0xA1,
-                Avalonia.Input.Key.LWin => 0x5B,
-                Avalonia.Input.Key.RWin => 0x5C,
-                _ => 0
-            };
-            HotkeyManager.GetModifierSnapshot(currentVk, out var rawCtrl, out var rawAlt, out var rawShift, out var rawWin);
-            var mods = e.KeyModifiers;
-            var parts = new System.Collections.Generic.List<string>();
-            if (rawCtrl || mods.HasFlag(Avalonia.Input.KeyModifiers.Control)) parts.Add("Ctrl");
-            if (rawAlt || mods.HasFlag(Avalonia.Input.KeyModifiers.Alt)) parts.Add("Alt");
-            if (rawShift || mods.HasFlag(Avalonia.Input.KeyModifiers.Shift)) parts.Add("Shift");
-            if (rawWin || mods.HasFlag(Avalonia.Input.KeyModifiers.Meta)) parts.Add("Win");
-            
-            bool isModifierOnly = (e.Key == Avalonia.Input.Key.LeftCtrl || e.Key == Avalonia.Input.Key.RightCtrl ||
-                e.Key == Avalonia.Input.Key.LeftAlt || e.Key == Avalonia.Input.Key.RightAlt ||
-                e.Key == Avalonia.Input.Key.LeftShift || e.Key == Avalonia.Input.Key.RightShift ||
-                e.Key == Avalonia.Input.Key.LWin || e.Key == Avalonia.Input.Key.RWin);
+            if (sender is not TextBox box) return;
 
-            if (!isModifierOnly)
+            var vk = ShortcutCaptureSession.VirtualKeyOf(e.Key);
+            if (vk == 0)
             {
-                var vk = MapAvaloniaKeyToVirtualKey(e.Key);
-                if (vk == 0)
-                {
-                    SetFieldError("KeyCombo", $"KeyPulse cannot use the \"{e.Key}\" key. Try another key.");
-                    return;
-                }
-
-                parts.Add(HotkeyManager.VirtualKeyToName(vk));
+                SetFieldError("KeyCombo", $"KeyPulse cannot use the \"{e.Key}\" key. Try another key.");
+                return;
             }
 
-            if (sender is TextBox tb)
+            ShowCapturedKey(box, _keyCapture.KeyDown(vk, ShortcutCaptureSession.ReadModifiers(e.KeyModifiers)));
+        }
+
+        private void ShowCapturedKey(TextBox box, ShortcutCaptureResult result)
+        {
+            if (result.Kind == ShortcutCaptureKind.Partial)
             {
-                var txt = string.Join("+", parts);
-                if (isModifierOnly && parts.Count > 0) txt += "+";
-                tb.Text = txt;
+                var shown = box.Text ?? string.Empty;
+                if (!shown.EndsWith('+')) _keyTextBeforeCapture = shown;
+                box.Text = result.Text;
             }
+            else if (result.Kind == ShortcutCaptureKind.Complete)
+            {
+                _keyTextBeforeCapture = string.Empty;
+                box.Text = result.Text;
+            }
+        }
+
+        private void KeyCombo_KeyUp(object? sender, Avalonia.Input.KeyEventArgs e)
+        {
+            if (sender is not TextBox box) return;
+            var result = _keyCapture.KeyUp(ShortcutCaptureSession.VirtualKeyOf(e.Key), ShortcutCaptureSession.ReadModifiers(e.KeyModifiers));
+            if (result.Kind == ShortcutCaptureKind.Revert) RevertUnfinishedCapture(box);
+        }
+
+        /// <summary>A half-typed "Ctrl+Alt+" is not a shortcut: put back what the box showed before.</summary>
+        private void RevertUnfinishedCapture(TextBox box)
+        {
+            _keyCapture.Reset();
+            if (box.Text?.EndsWith('+') == true && !HotkeyManager.TryParseCombo(box.Text, out _, out _)) box.Text = _keyTextBeforeCapture;
+            _keyTextBeforeCapture = string.Empty;
         }
 
         /// <summary>
@@ -4195,19 +4265,13 @@ namespace KeyPulse
         public async void ScreenBrightness_Click(object? sender, RoutedEventArgs e)
         {
             Program.PlaySound("click");
-            this.Hide();
-            if (!ScreenBrightnessService.IsFeatureActive)
-            {
-                bool accepted = await ScreenBrightnessService.ShowDisclaimerDialogAsync(this);
-                if (!accepted) return;
-            }
-            ScreenBrightnessWindow.OpenWindow(this);
+            // Opens next to this window, which stays open. Not owned by it: closing one leaves the other alone.
+            if (await ScreenBrightnessService.EnsureEnabledAsync(this)) ScreenBrightnessWindow.OpenWindow();
         }
 
         public void DesktopOrganizer_Click(object? sender, RoutedEventArgs e)
         {
             Program.PlaySound("click");
-            this.Hide();
             DesktopOrganizerWindow.OpenOrganizer();
         }
 
@@ -4234,6 +4298,8 @@ namespace KeyPulse
                     Foreground = AppBrush("AppTextMutedBrush")
                 }
             };
+            badge.Classes.Add("FocusRing");
+            badge.Classes.Add("HelpBadge");
             ToolTip.SetTip(badge, tooltipText);
             Avalonia.Automation.AutomationProperties.SetName(badge, "Help: " + tooltipText);
             return badge;
@@ -4323,6 +4389,28 @@ namespace KeyPulse
                 + "Your changes are kept in memory and KeyPulse keeps retrying. Common causes: another program "
                 + "(antivirus, a sync tool or an editor) has the file open, the settings folder is read-only, or the "
                 + "disk is full.\n\nSettings folder: " + ConfigStore.ConfigDirectory, true);
+        }
+
+        /// <summary>One of KeyPulse's own shortcuts was pressed while a key is being recorded: Windows sends no key press for it.</summary>
+        private void OnHotkeyDuringCapture(uint mods, uint vk) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (IsActive && this.FindControl<TextBox>("KeyCombo") is { IsFocused: true } box) ShowCapturedKey(box, _keyCapture.KeyDown(vk, mods));
+        });
+
+        private void OnBrightnessSaveFailed(string reason)
+        {
+            ShowActionMessage("KeyPulse settings problem",
+                "Your latest brightness or crosshair changes could not be saved",
+                "KeyPulse could not write that settings file (" + (string.IsNullOrWhiteSpace(reason) ? "unknown error" : reason.Trim()) + ").\n\n"
+                + "Your changes work for now and KeyPulse keeps trying to save them. Common causes: another program has the file open, "
+                + "the settings folder is read-only, or the disk is full.\n\nSettings folder: " + ConfigStore.ConfigDirectory, true);
+        }
+
+        /// <summary>A damaged or busy brightness settings file must not be discovered by accident days later.</summary>
+        private void ShowBrightnessLoadNotice()
+        {
+            var notice = ScreenBrightnessService.ConsumeLoadNotice();
+            if (notice != null) ShowActionMessage("KeyPulse settings problem", "Brightness and crosshair settings", notice, true);
         }
 
         private void OnBackgroundSaveRecovered()
@@ -4447,17 +4535,14 @@ namespace KeyPulse
             InputSimulator.TypingProgressChanged -= OnTypingProgress;
             InputSimulator.TypingFinished -= OnTypingFinished;
 
+            HotkeyManager.HotkeyPressedDuringCapture -= OnHotkeyDuringCapture;
             CryptoHelper.ProtectionFailed -= OnTargetProtectionFailed;
             ConfigStore.BackgroundSaveFailed -= OnBackgroundSaveFailed;
             ConfigStore.BackgroundSaveRecovered -= OnBackgroundSaveRecovered;
+            ScreenBrightnessService.SaveFailed -= OnBrightnessSaveFailed;
+            ScreenBrightnessService.LoadNoticeAvailable -= ShowBrightnessLoadNotice;
 
             StopActionNoticeTimer();
-
-            if (_rawKeyHandler != null)
-            {
-                HotkeyManager.OnRawKey -= _rawKeyHandler;
-                _rawKeyHandler = null;
-            }
 
             CloseTypingProgressWindow();
             HotkeyManager.DisableCaptureHook();

@@ -88,10 +88,10 @@ namespace KeyPulse.Tests
         [TestMethod]
         public void FormatCycleBadge_PreservesExactFormats()
         {
-            Assert.AreEqual("CYCLE STEP 1/3 (LOWEST • FIRST)", ScreenBrightnessListReconciler.FormatCycleBadge(true, 1, 3));
-            Assert.AreEqual("CYCLE STEP 2/3", ScreenBrightnessListReconciler.FormatCycleBadge(true, 2, 3));
-            Assert.AreEqual("CYCLE STEP 10/10", ScreenBrightnessListReconciler.FormatCycleBadge(true, 10, 10));
-            Assert.AreEqual("NOT IN CYCLE", ScreenBrightnessListReconciler.FormatCycleBadge(false, 0, 3));
+            Assert.AreEqual("Step 1 of 3 (first)", ScreenBrightnessListReconciler.FormatCycleBadge(true, 1, 3));
+            Assert.AreEqual("Step 2 of 3", ScreenBrightnessListReconciler.FormatCycleBadge(true, 2, 3));
+            Assert.AreEqual("Step 10 of 10", ScreenBrightnessListReconciler.FormatCycleBadge(true, 10, 10));
+            Assert.AreEqual("Not in Next / Previous", ScreenBrightnessListReconciler.FormatCycleBadge(false, 0, 3));
         }
 
         [TestMethod]
@@ -102,10 +102,10 @@ namespace KeyPulse.Tests
 
             var rows = Rows(cfg);
 
-            CollectionAssert.AreEqual(new[] { "Night / Low", "Balanced", "Daylight / Competitive" }, rows.Select(r => r.Name).ToArray());
+            CollectionAssert.AreEqual(new[] { "Night / Low", "Balanced", "Bright" }, rows.Select(r => r.Name).ToArray());
             CollectionAssert.AreEqual(new[] { 1, 2, 3 }, rows.Select(r => r.CycleStepIndex).ToArray());
-            Assert.AreEqual("CYCLE STEP 1/3 (LOWEST • FIRST)", rows[0].BadgeText);
-            Assert.AreEqual("CYCLE STEP 3/3", rows[2].BadgeText);
+            Assert.AreEqual("Step 1 of 3 (first)", rows[0].BadgeText);
+            Assert.AreEqual("Step 3 of 3", rows[2].BadgeText);
             CollectionAssert.AreEqual(new[] { false, true, false }, rows.Select(r => r.IsActive).ToArray());
             Assert.IsTrue(rows.All(r => r.CanDelete));
             Assert.IsTrue(rows.All(r => r.Targets.Count == 3));
@@ -123,7 +123,7 @@ namespace KeyPulse.Tests
             var off = rows.Single(r => r.Id == cfg.Profiles[1].Id);
 
             Assert.AreEqual(0, off.CycleStepIndex);
-            Assert.AreEqual("NOT IN CYCLE", off.BadgeText);
+            Assert.AreEqual("Not in Next / Previous", off.BadgeText);
             Assert.AreEqual(2, rows.First(r => r.IncludeInCycle).TotalCycleSteps);
         }
 
@@ -269,7 +269,7 @@ namespace KeyPulse.Tests
 
             var next = RowsFromService();
             Assert.AreEqual(ListReconcileAction.UpdateInPlace, ScreenBrightnessListReconciler.DecideProfiles(rendered, next, false));
-            CollectionAssert.AreEqual(new[] { "CYCLE STEP 1/2 (LOWEST • FIRST)", "NOT IN CYCLE", "CYCLE STEP 2/2" }, next.Select(r => r.BadgeText).ToArray());
+            CollectionAssert.AreEqual(new[] { "Step 1 of 2 (first)", "Not in Next / Previous", "Step 2 of 2" }, next.Select(r => r.BadgeText).ToArray());
         }
 
         [TestMethod]

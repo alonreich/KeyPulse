@@ -22,7 +22,7 @@ namespace KeyPulse
 
         public static string ConfigPath => Path.Combine(ConfigDirectory, "config.json");
         public static string ConfigLkgPath => Path.Combine(ConfigDirectory, "config.lkg.json");
-        public const int CurrentSchemaVersion = 1;
+        public const int CurrentSchemaVersion = 2;
 
         /// <summary>
         /// DEVDATA_01: Route dev-mode configuration to isolated developer sandbox.
@@ -201,8 +201,8 @@ namespace KeyPulse
                 }
                 catch (Exception ex)
                 {
-                    loadError = "Your KeyPulse settings file could not be opened (" + ex.Message +
-                                "). Your shortcuts were not loaded and will not be overwritten.";
+                    Program.LogDebug("Settings file could not be opened: " + ex);
+                    loadError = "Your settings file couldn't be opened, so your shortcuts were not loaded. Nothing will be overwritten. Restart KeyPulse to try again.";
                     return new AppConfig { IsReadOnlySession = true };
                 }
 
@@ -232,11 +232,13 @@ namespace KeyPulse
                     quarantinePath = Quarantine();
                     if (TryRecoverFromLkg(out var lkgRecovered))
                     {
-                        loadError = "Your KeyPulse settings file was damaged (" + ex.Message + ") and has been automatically restored from your last known good backup. The damaged file was preserved as " + quarantinePath + ".";
+                        Program.LogDebug("Settings file damaged: " + ex);
+                        loadError = "Your settings file was damaged, so KeyPulse restored your last good copy. The damaged file was kept as " + quarantinePath + ".";
                         return lkgRecovered;
                     }
 
-                    loadError = "Your KeyPulse settings file is damaged and could not be read (" + ex.Message + "). Settings are locked in read-only mode to prevent data loss. Damaged file was preserved as " + quarantinePath + ".";
+                    Program.LogDebug("Settings file damaged: " + ex);
+                    loadError = "Your settings file is damaged. KeyPulse won't save changes, so nothing is lost. The damaged file was kept as " + quarantinePath + ". Import a backup in Settings to recover.";
                     return new AppConfig { IsReadOnlySession = true };
                 }
             }
@@ -599,6 +601,12 @@ namespace KeyPulse
             if (config.SchemaVersion < 1)
             {
                 config.SchemaVersion = 1;
+            }
+            if (config.SchemaVersion < 2)
+            {
+                // Schema 2: Settings went from 5 tabs to 3 (General, Features, Backup & updates).
+                config.LastActiveSettingsTab = BackupService.MapLegacySettingsTab(config.LastActiveSettingsTab);
+                config.SchemaVersion = 2;
             }
         }
 

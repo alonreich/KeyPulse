@@ -261,12 +261,13 @@ namespace KeyPulse
             };
 
             // Everything that is not a slider lives behind one gear button.
-            var separateContrastItem = new MenuItem
+            var contrastFollowsItem = new MenuItem
             {
-                Header = "Separate contrast sliders",
+                Header = "Contrast follows brightness",
                 ToggleType = MenuItemToggleType.CheckBox
             };
-            separateContrastItem.Click += (_, _) => SetSeparateContrast(separateContrastItem.IsChecked);
+            ToolTip.SetTip(contrastFollowsItem, ScreenBrightnessWindow.ContrastFollowsHelp);
+            contrastFollowsItem.Click += (_, _) => SetContrastFollows(contrastFollowsItem.IsChecked);
 
             var identifyItem = new MenuItem { Header = "Identify screens" };
             identifyItem.Click += (_, _) =>
@@ -284,12 +285,12 @@ namespace KeyPulse
             };
 
             var gearMenu = new MenuFlyout();
-            gearMenu.Items.Add(separateContrastItem);
+            gearMenu.Items.Add(contrastFollowsItem);
             gearMenu.Items.Add(identifyItem);
             gearMenu.Items.Add(new Separator());
             gearMenu.Items.Add(setupItem);
             gearMenu.Opening += (_, _) =>
-                separateContrastItem.IsChecked = !ScreenBrightnessService.LoadConfig().Screens.All(x => x.LockRatio);
+                contrastFollowsItem.IsChecked = ScreenBrightnessService.LoadConfig().Screens.All(x => x.LockRatio);
 
             _gearBtn = new Button
             {
@@ -383,7 +384,7 @@ namespace KeyPulse
                 VerticalAlignment = VerticalAlignment.Center,
                 Cursor = new Cursor(StandardCursorType.Hand)
             };
-            ToolTip.SetTip(masterMinusBtn, $"Step all displays down by {stepDelta}% (maintains differential gap)");
+            ToolTip.SetTip(masterMinusBtn, $"All screens {stepDelta}% darker. The difference between them stays.");
             masterMinusBtn.Click += (_, _) =>
             {
                 Program.PlaySound("click");
@@ -404,7 +405,8 @@ namespace KeyPulse
                 IsSnapToTickEnabled = true,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            ToolTip.SetTip(_masterSlider, "Drag to adjust all displays together while maintaining their relative brightness differential.");
+            ToolTip.SetTip(_masterSlider, "Moves every screen together and keeps the differences between them.");
+            Avalonia.Automation.AutomationProperties.SetName(_masterSlider, "Brightness, all screens");
             _masterSlider.AddHandler(InputElement.PointerPressedEvent, (_, _) =>
             {
                 _isUserDraggingMaster = true;
@@ -577,7 +579,7 @@ namespace KeyPulse
                 VerticalAlignment = VerticalAlignment.Center,
                 Cursor = new Cursor(StandardCursorType.Hand)
             };
-            ToolTip.SetTip(masterPlusBtn, $"Step all displays up by {stepDelta}% (maintains differential gap)");
+            ToolTip.SetTip(masterPlusBtn, $"All screens {stepDelta}% brighter. The difference between them stays.");
             masterPlusBtn.Click += (_, _) =>
             {
                 Program.PlaySound("click");
@@ -908,10 +910,9 @@ namespace KeyPulse
             _headerStatusText.IsVisible = msg != null;
         }
 
-        /// <summary>Gear-menu toggle: off = one slider per screen (contrast follows brightness), on = separate contrast sliders.</summary>
-        private void SetSeparateContrast(bool separate)
+        /// <summary>Gear-menu toggle: on = one slider per screen, off = a separate contrast slider for each.</summary>
+        private void SetContrastFollows(bool lockAll)
         {
-            bool lockAll = !separate;
             var cfg = ScreenBrightnessService.LoadConfig();
             cfg.GlobalLockBrightnessContrast = lockAll;
             foreach (var s in cfg.Screens)
@@ -1204,6 +1205,7 @@ namespace KeyPulse
         {
             try
             {
+                if (ThemeBrushes.Get(key) is IBrush live) return live;
                 var app = Application.Current;
                 if (app != null && app.TryGetResource(key, app.ActualThemeVariant, out var res) && res is IBrush b)
                 {
@@ -1698,7 +1700,8 @@ namespace KeyPulse
                 MinHeight = 110,
                 Margin = new Thickness(0, 4, 0, 4)
             };
-            ToolTip.SetTip(brightnessSlider, "Adjust hardware backlight brightness (0% to 100%). Use mouse wheel or drag.");
+            ToolTip.SetTip(brightnessSlider, "Brightness (0–100%). Drag or use the mouse wheel.");
+            Avalonia.Automation.AutomationProperties.SetName(brightnessSlider, $"{displayNick} brightness");
 
             var leftColumn = new Grid
             {
@@ -1753,6 +1756,7 @@ namespace KeyPulse
                 RowSpacing = 4
             };
             Grid.SetRow(contrastValueText, 0);
+            Avalonia.Automation.AutomationProperties.SetName(contrastSlider, $"{displayNick} contrast");
             Grid.SetRow(contrastSlider, 1);
             var cLabel = new TextBlock
             {
@@ -1773,23 +1777,23 @@ namespace KeyPulse
             Grid.SetRow(slidersGrid, 2);
             mainGrid.Children.Add(slidersGrid);
 
-            var lockRow = new StackPanel
+            var lockRow = new WrapPanel
             {
-                Orientation = Orientation.Horizontal,
-                Spacing = 5,
+                ItemSpacing = 8,
+                LineSpacing = 4,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Margin = new Thickness(0, 8, 0, 2)
             };
 
             var lockRatioCheck = new CheckBox
             {
-                Content = "Sync ratio",
+                Content = new TextBlock { Text = "Contrast follows brightness", TextWrapping = TextWrapping.Wrap },
                 IsChecked = initialState.LockRatio,
                 FontSize = 12,
                 FontWeight = FontWeight.Medium,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            ToolTip.SetTip(lockRatioCheck, "On: one slider moves Brightness and Contrast together. Off: shows a separate Contrast slider.");
+            ToolTip.SetTip(lockRatioCheck, "Only this screen. On: one slider moves brightness and contrast together. Off: shows a separate contrast slider.");
 
             lockRow.Children.Add(lockRatioCheck);
 
@@ -1941,7 +1945,7 @@ namespace KeyPulse
 
         /// <summary>
         /// One slider per screen unless the user tunes contrast separately: the contrast column is hidden (and its grid
-        /// column collapsed) while Sync ratio is on or the display has no DDC/CI contrast. Unticking Sync ratio shows it.
+        /// column collapsed) while "Contrast follows brightness" is on or the display has no DDC/CI contrast. Unticking it shows it.
         /// </summary>
         public static void UpdateContrastInteractivity(ScreenContainerView view)
         {
@@ -1964,7 +1968,7 @@ namespace KeyPulse
             else if (locked)
             {
                 view.BrightnessLabelText.Text = "Brightness + Contrast";
-                ToolTip.SetTip(view.BrightnessSlider, "Contrast follows Brightness. Untick 'Sync ratio' to set Contrast separately.");
+                ToolTip.SetTip(view.BrightnessSlider, "Contrast moves along. Untick \"Contrast follows brightness\" to set it separately.");
             }
             else
             {

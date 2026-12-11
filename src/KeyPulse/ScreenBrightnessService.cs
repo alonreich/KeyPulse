@@ -50,6 +50,7 @@ namespace KeyPulse
             lock (ConfigLock)
             {
                 _cachedConfig = null;
+                _configReadOnly = false;
             }
         }
 
@@ -164,23 +165,13 @@ namespace KeyPulse
         /// </summary>
         private static ScreenBrightnessConfig GetLiveConfigLocked()
         {
-            if (_cachedConfig != null)
+            // A busy file (see LoadConfigFromDiskLocked) is tried again every few seconds.
+            if (_cachedConfig != null && !(_configReadOnly && Environment.TickCount64 >= _nextReadRetryTick))
             {
                 return _cachedConfig;
             }
 
-            var loaded = TryReadConfigFile(ConfigFilePath) ?? TryReadConfigFile(BackupConfigFilePath);
-            if (loaded == null)
-            {
-                loaded = CreateDefaultConfig();
-                SaveConfigInternal(loaded);
-            }
-            else
-            {
-                NormalizeConfig(loaded);
-            }
-
-            _cachedConfig = loaded;
+            _cachedConfig = LoadConfigFromDiskLocked();
             return _cachedConfig;
         }
 
@@ -204,7 +195,9 @@ namespace KeyPulse
             return snapshot;
         }
 
-        public static bool SaveConfig(ScreenBrightnessConfig config)
+        public static bool SaveConfig(ScreenBrightnessConfig config) => SaveConfigCore(config, now: false);
+
+        private static bool SaveConfigCore(ScreenBrightnessConfig config, bool now)
         {
             lock (ConfigLock)
             {
@@ -213,8 +206,7 @@ namespace KeyPulse
                 NormalizeConfig(incoming);
                 _cachedConfig = incoming;
                 SnapshotBaselines.AddOrUpdate(config, CloneScreens(incoming.Screens));
-                bool ok = SaveConfigInternal(incoming);
-                return ok;
+                return SaveConfigInternal(incoming, now);
             }
         }
 
@@ -369,10 +361,28 @@ namespace KeyPulse
                 TrayLeftClickOpensBrightness = src.TrayLeftClickOpensBrightness,
                 CrosshairEnabled = src.CrosshairEnabled,
                 CrosshairStyle = src.CrosshairStyle,
+                CrosshairSize = src.CrosshairSize,
                 CrosshairColor = src.CrosshairColor,
+                CrosshairEdgeColor = src.CrosshairEdgeColor,
+                CrosshairDotSize = src.CrosshairDotSize,
                 CrosshairAutoContrast = src.CrosshairAutoContrast,
                 CrosshairOnlyInGames = src.CrosshairOnlyInGames,
                 CrosshairGames = new List<string>(src.CrosshairGames ?? new List<string>()),
+                CrosshairThickness = src.CrosshairThickness,
+                CrosshairGap = src.CrosshairGap,
+                CrosshairSizePercent = src.CrosshairSizePercent,
+                CrosshairDotPercent = src.CrosshairDotPercent,
+                CrosshairThicknessPercent = src.CrosshairThicknessPercent,
+                CrosshairGapPercent = src.CrosshairGapPercent,
+                CrosshairOutline = src.CrosshairOutline,
+                CrosshairOpacity = src.CrosshairOpacity,
+                CrosshairPosition = src.CrosshairPosition,
+                CrosshairWindowX = src.CrosshairWindowX,
+                CrosshairWindowY = src.CrosshairWindowY,
+                CrosshairWindowWidth = src.CrosshairWindowWidth,
+                CrosshairWindowHeight = src.CrosshairWindowHeight,
+                CrosshairWindowState = src.CrosshairWindowState,
+                CrosshairWindowTab = src.CrosshairWindowTab,
                 FocusModeHotkey = src.FocusModeHotkey,
                 FocusModeName = src.FocusModeName,
                 FocusModeDimLevel = src.FocusModeDimLevel,
@@ -392,17 +402,69 @@ namespace KeyPulse
             };
         }
 
-        public static void FlushConfig()
+        /// <summary>
+        /// "Reset" from Settings or the Brightness window: presets, shortcuts, screen names and Focus Mode go back
+        /// to their defaults, but everything that is not a brightness option is kept: whether the feature is on,
+        /// THIS PC's hardware consent, the welcome card, the tray left-click choice and every Gaming Mode
+        /// crosshair setting (that has its own reset in Crosshair settings). Brightness keys are re-registered
+        /// so the old ones stop working at once.
+        /// </summary>
+        public static ScreenBrightnessConfig ResetOptionsToDefaults()
         {
+            ScreenBrightnessConfig defaults;
             lock (ConfigLock)
             {
-                if (_cachedConfig != null)
-                {
-                    SaveConfigInternal(_cachedConfig);
-                }
+                var old = GetLiveConfigLocked();
+                var live = CreateDefaultConfig();
+                CopyKeptOnOptionsReset(old, live);
+                _cachedConfig = live;
+                SaveConfigInternal(live);
+                defaults = CreateSnapshot(live);
             }
+            RegisterBrightnessHotkeys();
+            NotifyStateChanged();
+            return defaults;
         }
 
+        /// <summary>The settings an options reset keeps (see <see cref="ResetOptionsToDefaults"/>).</summary>
+        internal static void CopyKeptOnOptionsReset(ScreenBrightnessConfig from, ScreenBrightnessConfig to)
+        {
+            to.Enabled = from.Enabled;
+            to.DisclaimerAccepted = from.DisclaimerAccepted;
+            to.HasSeenWelcomeCard = from.HasSeenWelcomeCard;
+            to.TrayLeftClickOpensBrightness = from.TrayLeftClickOpensBrightness;
+            CopyCrosshairSettings(from, to);
+        }
+
+        internal static void CopyCrosshairSettings(ScreenBrightnessConfig from, ScreenBrightnessConfig to)
+        {
+            to.CrosshairEnabled = from.CrosshairEnabled;
+            to.CrosshairStyle = from.CrosshairStyle;
+            to.CrosshairSize = from.CrosshairSize;
+            to.CrosshairColor = from.CrosshairColor;
+            to.CrosshairEdgeColor = from.CrosshairEdgeColor;
+            to.CrosshairDotSize = from.CrosshairDotSize;
+            to.CrosshairAutoContrast = from.CrosshairAutoContrast;
+            to.CrosshairOnlyInGames = from.CrosshairOnlyInGames;
+            to.CrosshairGames = new List<string>(from.CrosshairGames ?? new List<string>());
+            to.CrosshairThickness = from.CrosshairThickness;
+            to.CrosshairGap = from.CrosshairGap;
+            to.CrosshairSizePercent = from.CrosshairSizePercent;
+            to.CrosshairDotPercent = from.CrosshairDotPercent;
+            to.CrosshairThicknessPercent = from.CrosshairThicknessPercent;
+            to.CrosshairGapPercent = from.CrosshairGapPercent;
+            to.CrosshairOutline = from.CrosshairOutline;
+            to.CrosshairOpacity = from.CrosshairOpacity;
+            to.CrosshairPosition = from.CrosshairPosition;
+            to.CrosshairWindowX = from.CrosshairWindowX;
+            to.CrosshairWindowY = from.CrosshairWindowY;
+            to.CrosshairWindowWidth = from.CrosshairWindowWidth;
+            to.CrosshairWindowHeight = from.CrosshairWindowHeight;
+            to.CrosshairWindowState = from.CrosshairWindowState;
+            to.CrosshairWindowTab = from.CrosshairWindowTab;
+        }
+
+        /// <summary>Full factory reset of the brightness config (consent included). Used by tests and first run.</summary>
         public static ScreenBrightnessConfig ResetToDefaults()
         {
             ScreenBrightnessConfig defaults;
@@ -417,90 +479,9 @@ namespace KeyPulse
             return defaults;
         }
 
-        private static ScreenBrightnessConfig? TryReadConfigFile(string path)
-        {
-            try
-            {
-                if (!File.Exists(path)) return null;
-                var json = File.ReadAllText(path);
-                if (string.IsNullOrWhiteSpace(json)) return null;
-                return JsonSerializer.Deserialize(json, AppConfigJsonContext.Default.ScreenBrightnessConfig);
-            }
-            catch
-            {
-                return null;
-            }
-        }
-
-        private static bool SaveConfigInternal(ScreenBrightnessConfig config)
-        {
-            try
-            {
-                if (!Directory.Exists(AppDataFolder))
-                {
-                    Directory.CreateDirectory(AppDataFolder);
-                }
-
-                var json = JsonSerializer.Serialize(config, AppConfigJsonContext.Default.ScreenBrightnessConfig);
-                if (string.IsNullOrWhiteSpace(json)) return false;
-
-                var dir = Path.GetDirectoryName(ConfigFilePath);
-                if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir))
-                {
-                    try
-                    {
-                        foreach (var f in Directory.GetFiles(dir, "screen_brightness*.tmp"))
-                        {
-                            try { File.Delete(f); } catch { }
-                        }
-                    }
-                    catch { }
-                }
-
-                bool saved = false;
-                for (int attempt = 0; attempt < 10; attempt++)
-                {
-                    if (AtomicFileWriter.WriteAtomic(ConfigFilePath, json, out _))
-                    {
-                        saved = true;
-                        break;
-                    }
-                    Thread.Sleep(30 * (attempt + 1));
-                }
-
-                if (!saved)
-                {
-                    if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir))
-                    {
-                        try
-                        {
-                            foreach (var f in Directory.GetFiles(dir, "screen_brightness*.tmp"))
-                            {
-                                try { File.Delete(f); } catch { }
-                            }
-                        }
-                        catch { }
-                    }
-                    return false;
-                }
-
-                for (int attempt = 0; attempt < 5; attempt++)
-                {
-                    if (AtomicFileWriter.WriteAtomic(BackupConfigFilePath, json, out _))
-                    {
-                        break;
-                    }
-                    Thread.Sleep(20);
-                }
-
-                return true;
-            }
-            catch (Exception ex)
-            {
-                LogDdc($"[CONFIG] Error saving config: {ex.Message}");
-                return false;
-            }
-        }
+        internal const int CurrentSchemaVersion = 2;
+        internal const string DefaultStepUpHotkey = "Ctrl+Alt+=, Ctrl+Alt+NumPadAdd";
+        internal const string DefaultStepDownHotkey = "Ctrl+Alt+-, Ctrl+Alt+NumPadSubtract";
 
         internal static ScreenBrightnessConfig CreateDefaultConfig()
         {
@@ -509,8 +490,9 @@ namespace KeyPulse
                 Enabled = false,
                 DisclaimerAccepted = false,
                 GlobalLockBrightnessContrast = false,
-                StepUpHotkey = "Ctrl+Alt+=, Ctrl+Alt+NumPadAdd",
-                StepDownHotkey = "Ctrl+Alt+-, Ctrl+Alt+NumPadSubtract",
+                SchemaVersion = CurrentSchemaVersion,
+                StepUpHotkey = DefaultStepUpHotkey,
+                StepDownHotkey = DefaultStepDownHotkey,
                 StepDelta = 5,
                 LockMonitorDifferential = true,
                 FocusModeHotkey = DefaultFocusModeHotkey,
@@ -550,7 +532,7 @@ namespace KeyPulse
                     },
                     new ScreenBrightnessProfile
                     {
-                        Name = "Daylight / Competitive",
+                        Name = "Bright",
                         ShowInTrayQuickActions = true,
                         IncludeInCycle = true,
                         Targets = new List<ScreenCycleEntry>
@@ -567,14 +549,22 @@ namespace KeyPulse
 
         private static void NormalizeConfig(ScreenBrightnessConfig cfg)
         {
-            if (string.IsNullOrWhiteSpace(cfg.StepUpHotkey) || string.Equals(cfg.StepUpHotkey, "Ctrl+Alt+NumPadAdd", StringComparison.OrdinalIgnoreCase))
+            // Only settings files from before schema 2 get the Brighter / Darker keys filled in. Doing it on every
+            // save brought back a key the user had just removed: since schema 2 an empty key means "no key".
+            if (cfg.SchemaVersion < CurrentSchemaVersion)
             {
-                cfg.StepUpHotkey = "Ctrl+Alt+=, Ctrl+Alt+NumPadAdd";
+                if (string.IsNullOrWhiteSpace(cfg.StepUpHotkey) || string.Equals(cfg.StepUpHotkey, "Ctrl+Alt+NumPadAdd", StringComparison.OrdinalIgnoreCase))
+                {
+                    cfg.StepUpHotkey = DefaultStepUpHotkey;
+                }
+                if (string.IsNullOrWhiteSpace(cfg.StepDownHotkey) || string.Equals(cfg.StepDownHotkey, "Ctrl+Alt+NumPadSubtract", StringComparison.OrdinalIgnoreCase))
+                {
+                    cfg.StepDownHotkey = DefaultStepDownHotkey;
+                }
+                cfg.SchemaVersion = CurrentSchemaVersion;
             }
-            if (string.IsNullOrWhiteSpace(cfg.StepDownHotkey) || string.Equals(cfg.StepDownHotkey, "Ctrl+Alt+NumPadSubtract", StringComparison.OrdinalIgnoreCase))
-            {
-                cfg.StepDownHotkey = "Ctrl+Alt+-, Ctrl+Alt+NumPadSubtract";
-            }
+            cfg.StepUpHotkey ??= string.Empty;
+            cfg.StepDownHotkey ??= string.Empty;
             cfg.DirectHotkeys ??= new List<ScreenDirectHotkey>();
             foreach (var dh in cfg.DirectHotkeys.ToArray())
             {
@@ -1427,7 +1417,7 @@ namespace KeyPulse
                     IsPrimary = isConn && mon!.IsPrimary,
                     SupportsBrightness = isConn,
                     SupportsContrast = isConn,
-                    StatusMessage = isConn ? "Reading live hardware level..." : "Display not connected",
+                    StatusMessage = isConn ? "Reading the current level…" : "Not connected",
                     Bounds = isConn ? mon!.Bounds : default
                 });
             }
@@ -1637,7 +1627,7 @@ namespace KeyPulse
 
             if (mon == null || ct.IsCancellationRequested)
             {
-                state.StatusMessage = "Display not connected";
+                state.StatusMessage = "Not connected";
                 return state;
             }
 
@@ -1660,7 +1650,7 @@ namespace KeyPulse
                 {
                     state.Contrast = state.Brightness;
                 }
-                state.StatusMessage = hasContrast ? "DDC/CI Hardware Ready" : "DDC/CI Brightness Ready";
+                state.StatusMessage = hasContrast ? "Ready" : "Ready (brightness only)";
                 return state;
             }
 
@@ -1671,13 +1661,13 @@ namespace KeyPulse
                 state.SupportsContrast = false;
                 state.Brightness = lcdPercent;
                 state.Contrast = lcdPercent;
-                state.StatusMessage = "Internal Display Backlight Ready";
+                state.StatusMessage = "Ready (built-in screen)";
                 return state;
             }
 
             state.SupportsBrightness = false;
             state.SupportsContrast = false;
-            state.StatusMessage = "Hardware control unavailable (Enable DDC/CI in monitor buttons)";
+            state.StatusMessage = "Can't be controlled. Turn on DDC/CI in the monitor's own menu.";
             return state;
         }
 
@@ -2213,7 +2203,7 @@ namespace KeyPulse
 
         internal static void RetryFailedBrightnessHotkeysForTesting() => RetryFailedBrightnessHotkeys();
 
-        private static bool TryRegisterBrightnessHotkey(string combo, Action action, out int id)
+        private static bool TryRegisterBrightnessHotkey(string combo, Action action, string owner, out int id)
         {
             var testRegister = BrightnessHotkeyRegisterOverrideForTesting;
             if (testRegister != null)
@@ -2221,7 +2211,7 @@ namespace KeyPulse
                 id = testRegister(combo, action);
                 return id != 0;
             }
-            return HotkeyManager.Register(combo, action, out id);
+            return HotkeyManager.Register(combo, action, out id, owner);
         }
 
         public static void UnregisterAllBrightnessHotkeys()
@@ -2289,7 +2279,7 @@ namespace KeyPulse
                     for (int i = _failedBrightnessHotkeys.Count - 1; i >= 0; i--)
                     {
                         var (combo, action, desc) = _failedBrightnessHotkeys[i];
-                        if (TryRegisterBrightnessHotkey(combo, action, out int id))
+                        if (TryRegisterBrightnessHotkey(combo, action, HotkeyOwnerPrefix + FriendlyHotkeyPurpose(desc), out int id))
                         {
                             _registeredBrightnessHotkeyIds.Add(id);
                             _failedBrightnessHotkeys.RemoveAt(i);
@@ -2319,9 +2309,26 @@ namespace KeyPulse
             lock (CycleLock)
             {
                 if (_failedBrightnessHotkeys.Count == 0) return null;
-                parts = _failedBrightnessHotkeys.Select(f => $"{f.Combo} ({FriendlyHotkeyPurpose(f.Desc)})").Distinct().ToList();
+                parts = _failedBrightnessHotkeys
+                    .Select(f => $"{f.Combo} ({FriendlyHotkeyPurpose(f.Desc)}) is taken by {DescribeKeyOwner(f.Combo)}")
+                    .Distinct().ToList();
             }
-            return $"⚠️ Taken by another app: {string.Join(", ", parts)}. KeyPulse grabs it as soon as it is free.";
+            return $"⚠️ {string.Join("; ", parts)}. KeyPulse uses a key as soon as it is free.";
+        }
+
+        internal const string HotkeyOwnerPrefix = "Brightness: ";
+
+        /// <summary>Who holds a key KeyPulse could not get: one of its own shortcuts by name, else another app.</summary>
+        internal static string DescribeKeyOwner(string combo)
+        {
+            var own = HotkeyManager.DescribeOwnerInKeyPulse(combo);
+            return own != null ? "your KeyPulse shortcut \"" + own + "\"" : "another app";
+        }
+
+        /// <summary>True when Windows refused this brightness key the last time it was registered.</summary>
+        internal static bool IsBrightnessKeyTaken(string combo)
+        {
+            lock (CycleLock) return _failedBrightnessHotkeys.Any(f => ShortcutRules.SameCombo(f.Combo, combo));
         }
 
         private static string FriendlyHotkeyPurpose(string desc) => desc switch
@@ -2364,7 +2371,7 @@ namespace KeyPulse
                     var parts = hotkeys.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
                     foreach (var combo in parts)
                     {
-                        if (TryRegisterBrightnessHotkey(combo, action, out int id))
+                        if (TryRegisterBrightnessHotkey(combo, action, HotkeyOwnerPrefix + FriendlyHotkeyPurpose(desc), out int id))
                         {
                             _registeredBrightnessHotkeyIds.Add(id);
                             Program.LogDebug($"[ScreenBrightness] Registered {desc} hotkey: {combo} (id={id})");
@@ -2536,7 +2543,7 @@ namespace KeyPulse
         /// <summary>
         /// True when a left-click on the tray icon should open the Brightness slider: the user chose it
         /// AND brightness control is on (disclaimer accepted, enabled). Otherwise the click opens
-        /// Custom Shortcut Keys, so turning the feature off brings the default back.
+        /// Shortcuts, so turning the feature off brings the default back.
         /// </summary>
         public static bool ShouldTrayLeftClickOpenBrightness()
         {
@@ -3715,6 +3722,30 @@ namespace KeyPulse
 
         #region Hardware Safety & Liability Disclaimer
 
+        private static Task<bool>? _disclaimerPending;
+        private static Window? _disclaimerWindow;
+
+        /// <summary>
+        /// Turns brightness control on. Asks the safety question only when it was never accepted on this PC;
+        /// otherwise it is just switched on. Returns true when the feature is active afterwards.
+        /// </summary>
+        public static Task<bool> EnsureEnabledAsync(Window? owner)
+        {
+            if (IsFeatureActive) return Task.FromResult(true);
+            if (!LoadConfig().DisclaimerAccepted) return ShowDisclaimerDialogAsync(owner);
+            TurnOn(LoadConfig());
+            return Task.FromResult(true);
+        }
+
+        private static void TurnOn(ScreenBrightnessConfig cfg)
+        {
+            cfg.Enabled = true;
+            SaveConfig(cfg);
+            RegisterBrightnessHotkeys();
+            NotifyStateChanged();
+        }
+
+        /// <summary>The safety question. Only one can be open: asking again brings it to the front and shares its answer.</summary>
         public static async Task<bool> ShowDisclaimerDialogAsync(Window? owner = null)
         {
             if (!Dispatcher.UIThread.CheckAccess())
@@ -3722,141 +3753,97 @@ namespace KeyPulse
                 return await Dispatcher.UIThread.InvokeAsync(() => ShowDisclaimerDialogAsync(owner));
             }
 
-            var tcs = new TaskCompletionSource<bool>();
-            var dialog = new Window
+            if (_disclaimerPending is not { IsCompleted: false })
             {
-                Title = "Hardware Control & Safety Disclaimer",
-                Width = 540,
-                Height = 440,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                CanResize = false,
-                ShowInTaskbar = false,
-                Background = ScreenBrightnessOverlayWindow.AppBrush("AppSurfaceBrush", "#0F172A")
-            };
-
-            var mainPanel = new StackPanel
-            {
-                Margin = new Thickness(24),
-                Spacing = 16
-            };
-
-            var header = new TextBlock
-            {
-                Text = "Screen Brightness & DDC/CI Hardware Disclaimer",
-                FontSize = 16,
-                FontWeight = FontWeight.Bold,
-                Foreground = ScreenBrightnessOverlayWindow.AppBrush("AppTextPrimaryBrush", "#F8FAFC")
-            };
-
-            var warningCard = new Border
-            {
-                Background = ScreenBrightnessOverlayWindow.AppBrush("AppPanelRaisedBrush", "#1E293B"),
-                BorderBrush = ScreenBrightnessOverlayWindow.AppBrush("AppBorderSoftBrush", "#334155"),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(16)
-            };
-
-            var scroll = new ScrollViewer
-            {
-                MaxHeight = 220,
-                Content = new TextBlock
-                {
-                    Text = "The Screen Brightness feature communicates directly with your physical monitor's internal scaler microcontroller over the GPU I2C bus via VESA DDC/CI (Monitor Control Command Set) and laptop display drivers.\n\n" +
-                           "Please understand and acknowledge the following:\n" +
-                           "1. Display microcontrollers, scalers, and firmware vary widely by manufacturer and panel type. Some monitors may occasionally be sensitive to hardware DDC/CI commands.\n" +
-                           "2. KEYPULSE AND ITS DEVELOPERS PROVIDE THIS SOFTWARE STRICTLY \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED.\n" +
-                           "3. THE AUTHORS AND CONTRIBUTORS ACCEPT NO LIABILITY FOR ANY DIRECT, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL HARDWARE DAMAGE, SCALER LOCKUPS, WEAR, OR LOSS OF USE.\n" +
-                           "4. Many monitors save every brightness/contrast change to a small internal memory (NVRAM/EEPROM) that supports a limited number of writes. Very frequent changes over a long time may wear it. To minimize this, KeyPulse only sends brightness (VCP 0x10) and contrast (VCP 0x12), reads the monitor first and skips values it already has, writes held-key / slider changes only once they settle, never auto-retries a monitor that refuses a command, and never writes to a monitor whose range it could not read.\n" +
-                           "5. You can completely disable this feature at any time in Settings. When disabled, KeyPulse completely halts all display queries, DDC/CI communications, and background monitor processes.\n\n" +
-                           "Do you understand these risks and accept these terms to activate hardware display control?",
-                    FontSize = 12,
-                    LineHeight = 18,
-                    Foreground = ScreenBrightnessOverlayWindow.AppBrush("AppTextMutedBrush", "#CBD5E1"),
-                    TextWrapping = TextWrapping.Wrap
-                }
-            };
-            warningCard.Child = scroll;
-
-            var btnRow = new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
-                HorizontalAlignment = HorizontalAlignment.Right,
-                Spacing = 12
-            };
-
-            var cancelBtn = new Button
-            {
-                Content = "Cancel (Keep Disabled)",
-                Classes = { "Secondary" },
-                MinWidth = 160,
-                HorizontalContentAlignment = HorizontalAlignment.Center
-            };
-
-            var acceptBtn = new Button
-            {
-                Content = "Accept Risk & Enable",
-                Classes = { "Primary" },
-                MinWidth = 160,
-                HorizontalContentAlignment = HorizontalAlignment.Center
-            };
-
-            cancelBtn.Click += (_, _) =>
-            {
-                var cfg = LoadConfig();
-                cfg.Enabled = false;
-                SaveConfig(cfg);
-                UnregisterAllBrightnessHotkeys();
-                InvalidateMonitorCache();
-                NotifyStateChanged();
-                tcs.TrySetResult(false);
-                dialog.Close();
-            };
-
-            acceptBtn.Click += (_, _) =>
-            {
-                var cfg = LoadConfig();
-                cfg.DisclaimerAccepted = true;
-                cfg.Enabled = true;
-                SaveConfig(cfg);
-                RegisterBrightnessHotkeys();
-                NotifyStateChanged();
-                tcs.TrySetResult(true);
-                dialog.Close();
-            };
-
-            dialog.KeyDown += (_, ke) =>
-            {
-                if (ke.Key == Avalonia.Input.Key.Escape)
-                {
-                    ke.Handled = true;
-                    dialog.Close();
-                }
-            };
-
-            dialog.Closed += (_, _) =>
-            {
-                tcs.TrySetResult(false);
-            };
-
-            btnRow.Children.Add(cancelBtn);
-            btnRow.Children.Add(acceptBtn);
-
-            mainPanel.Children.Add(header);
-            mainPanel.Children.Add(warningCard);
-            mainPanel.Children.Add(btnRow);
-            dialog.Content = mainPanel;
-
-            if (owner != null && owner.IsVisible)
-            {
-                await dialog.ShowDialog(owner);
+                _disclaimerPending = AskDisclaimerAsync(owner);
             }
             else
             {
-                dialog.Show();
+                _disclaimerWindow?.Activate();
+            }
+            return await _disclaimerPending;
+        }
+
+        private const string DisclaimerDetails =
+            "The Screen Brightness feature communicates directly with your physical monitor's internal scaler microcontroller over the GPU I2C bus via VESA DDC/CI (Monitor Control Command Set) and laptop display drivers.\n\n" +
+            "Please understand and acknowledge the following:\n" +
+            "1. Display microcontrollers, scalers, and firmware vary widely by manufacturer and panel type. Some monitors may occasionally be sensitive to hardware DDC/CI commands.\n" +
+            "2. KEYPULSE AND ITS DEVELOPERS PROVIDE THIS SOFTWARE STRICTLY \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED.\n" +
+            "3. THE AUTHORS AND CONTRIBUTORS ACCEPT NO LIABILITY FOR ANY DIRECT, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL HARDWARE DAMAGE, SCALER LOCKUPS, WEAR, OR LOSS OF USE.\n" +
+            "4. Many monitors save every brightness/contrast change to a small internal memory (NVRAM/EEPROM) that supports a limited number of writes. Very frequent changes over a long time may wear it. To minimize this, KeyPulse only sends brightness (VCP 0x10) and contrast (VCP 0x12), reads the monitor first and skips values it already has, writes held-key / slider changes only once they settle, never auto-retries a monitor that refuses a command, and never writes to a monitor whose range it could not read.\n" +
+            "5. You can completely disable this feature at any time in Settings. When disabled, KeyPulse completely halts all display queries, DDC/CI communications, and background monitor processes.\n\n" +
+            "Do you understand these risks and accept these terms to activate hardware display control?";
+
+        private static async Task<bool> AskDisclaimerAsync(Window? owner)
+        {
+            bool accepted = false;
+            var muted = ScreenBrightnessOverlayWindow.AppBrush("AppTextMutedBrush", "#CBD5E1");
+            var primary = ScreenBrightnessOverlayWindow.AppBrush("AppTextPrimaryBrush", "#F8FAFC");
+            var dialog = new Window
+            {
+                Title = "KeyPulse — Turn on brightness control?",
+                Width = 540,
+                SizeToContent = SizeToContent.Height,
+                CanResize = false,
+                Icon = owner?.Icon,
+                Background = ScreenBrightnessOverlayWindow.AppBrush("AppSurfaceBrush", "#0F172A")
+            };
+
+            var mainPanel = new StackPanel { Margin = new Thickness(24), Spacing = 14 };
+            mainPanel.Children.Add(new TextBlock { Text = "Turn on brightness control?", FontSize = 17, FontWeight = FontWeight.Bold, Foreground = primary });
+            foreach (var (title, text) in new[]
+            {
+                ("What it does", "KeyPulse changes your monitor's own brightness and contrast, as if you pressed the buttons on the monitor."),
+                ("The small risk", "Monitors differ. A few may react oddly or stop responding, and changing brightness very often for years could wear a monitor's memory. KeyPulse is careful, but there is no warranty: you use this at your own risk."),
+                ("How to stop", "Turn it off any time in Settings > Features. KeyPulse then leaves your monitors alone.")
+            })
+            {
+                var point = new StackPanel { Spacing = 2 };
+                point.Children.Add(new TextBlock { Text = title, FontWeight = FontWeight.SemiBold, FontSize = 13, Foreground = primary });
+                point.Children.Add(new TextBlock { Text = text, FontSize = 13, TextWrapping = TextWrapping.Wrap, Foreground = muted });
+                mainPanel.Children.Add(point);
             }
 
-            return await tcs.Task;
+            mainPanel.Children.Add(ThemeBrushes.StyleExpander(new Expander
+            {
+                Header = "Full details (the terms you accept)",
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                Content = new ScrollViewer
+                {
+                    MaxHeight = 220,
+                    Content = new TextBlock { Text = DisclaimerDetails, FontSize = 12, LineHeight = 18, Foreground = muted, TextWrapping = TextWrapping.Wrap }
+                }
+            }));
+
+            var cancelBtn = new Button { Content = "Not now", Classes = { "Secondary" }, MinWidth = 120, HorizontalContentAlignment = HorizontalAlignment.Center };
+            var acceptBtn = new Button { Content = "Accept & turn on", Classes = { "Primary" }, MinWidth = 150, HorizontalContentAlignment = HorizontalAlignment.Center };
+            cancelBtn.Click += (_, _) => dialog.Close();
+            acceptBtn.Click += (_, _) => { accepted = true; dialog.Close(); };
+            dialog.KeyDown += (_, ke) =>
+            {
+                if (ke.Key != Avalonia.Input.Key.Escape) return;
+                ke.Handled = true;
+                dialog.Close();
+            };
+            mainPanel.Children.Add(new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                Spacing = 12,
+                Children = { cancelBtn, acceptBtn }
+            });
+            dialog.Content = mainPanel;
+
+            _disclaimerWindow = dialog;
+            try { await ConfirmDialog.ShowAsync(dialog, owner); }
+            finally { _disclaimerWindow = null; }
+
+            // The question is only asked while the feature is off, so "Not now" has nothing to undo.
+            if (!accepted) return false;
+            var cfg = LoadConfig();
+            cfg.DisclaimerAccepted = true;
+            TurnOn(cfg);
+            return true;
         }
 
         #endregion

@@ -590,6 +590,7 @@ class Program
         finally
         {
             try { ConfigStore.Flush(); } catch { }
+            try { ScreenBrightnessService.FlushConfigToDisk(); } catch { }
             ReleaseSingleInstanceLock();
         }
     }
@@ -775,6 +776,7 @@ class Program
     {
         // Every hard exit passes through here; queued settings must reach disk first.
         try { ConfigStore.Flush(); } catch { }
+        try { ScreenBrightnessService.FlushConfigToDisk(); } catch { }
 
         if (_mutex != null)
         {

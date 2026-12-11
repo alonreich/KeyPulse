@@ -62,61 +62,8 @@ namespace KeyPulse
             return result;
         }
 
-        private async System.Threading.Tasks.Task<bool> ConfirmSettingsActionAsync(Window owner, string title, string message, string confirmButtonText, bool isDanger = true)
-        {
-            var dialog = CreateAppDialog(title, 460, 250, 420, 210, WindowStartupLocation.CenterOwner, false, false);
-            dialog.SizeToContent = SizeToContent.Height;
-            var p = CreateDialogPanel(12);
-            p.Children.Add(new TextBlock
-            {
-                Text = title,
-                Classes = { "SectionTitle" },
-                Foreground = isDanger ? AppBrush("AppWarningBrush") : AppBrush("AppTextPrimaryBrush")
-            });
-            p.Children.Add(new TextBlock
-            {
-                Text = message,
-                TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-                Margin = new Avalonia.Thickness(0, 4, 0, 8)
-            });
-
-            var btnRow = new StackPanel
-            {
-                Orientation = Avalonia.Layout.Orientation.Horizontal,
-                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right,
-                Spacing = 10
-            };
-            var confirmed = false;
-            var cancelBtn = new Button { Content = "Cancel", Classes = { "Secondary" }, MinWidth = 90, IsCancel = true };
-            var okBtn = new Button { Content = confirmButtonText, Classes = { isDanger ? "Danger" : "Primary" }, MinWidth = 130, IsDefault = true };
-            cancelBtn.Click += (_, _) => { confirmed = false; dialog.Close(); };
-            okBtn.Click += (_, _) => { confirmed = true; dialog.Close(); };
-
-            dialog.KeyDown += (_, ke) =>
-            {
-                if (ke.Key == Avalonia.Input.Key.Escape)
-                {
-                    ke.Handled = true;
-                    confirmed = false;
-                    dialog.Close();
-                }
-            };
-
-            btnRow.Children.Add(cancelBtn);
-            btnRow.Children.Add(okBtn);
-            p.Children.Add(btnRow);
-            dialog.Content = p;
-
-            if (owner.IsVisible)
-            {
-                await dialog.ShowDialog(owner);
-            }
-            else
-            {
-                await ShowDialogOrWindowAsync(dialog);
-            }
-            return confirmed;
-        }
+        private static System.Threading.Tasks.Task<bool> ConfirmSettingsActionAsync(Window owner, string title, string message, string confirmButtonText, bool isDanger = true) =>
+            ConfirmDialog.ShowAsync(owner, title, message, confirmButtonText, isDanger);
 
         public void Settings_Click(object? sender, RoutedEventArgs e)
         {
@@ -128,7 +75,10 @@ namespace KeyPulse
                 _activeSettingsWindow.Focus();
                 return;
             }
-            this.Hide();
+            // Settings opens ON TOP of the main window when that is showing (owned + modal, so closing it
+            // returns focus there). The old code hid the main window first, which made Settings unowned and
+            // left the app with no window at all once Settings closed. From the tray (main window hidden)
+            // Settings opens on its own.
 
             double settingsW = _currentConfig.SettingsWindowWidth;
             double settingsH = _currentConfig.SettingsWindowHeight;
@@ -148,7 +98,8 @@ namespace KeyPulse
                 }
             }
 
-            var w = CreateAppDialog("Settings", settingsW, settingsH, 580, 500, WindowStartupLocation.CenterOwner);
+            // Esc is handled below (first Esc clears the search, the next one closes).
+            var w = CreateAppDialog("Settings", settingsW, settingsH, 580, 500, WindowStartupLocation.CenterOwner, handleEscape: false);
             _activeSettingsWindow = w;
             w.Closed += (_, _) => { _activeSettingsWindow = null; };
 
@@ -179,8 +130,7 @@ namespace KeyPulse
                 Margin = new Avalonia.Thickness(0, 0, 0, 12)
             };
             var titleStack = new StackPanel { Spacing = 2, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
-            titleStack.Children.Add(new TextBlock { Text = "Settings & Preferences", Classes = { "SectionTitle" }, FontSize = 20 });
-            titleStack.Children.Add(new TextBlock { Text = "Customize startup, privileges, appearance, typing speed, and backups.", Classes = { "Muted" }, FontSize = 11.5 });
+            titleStack.Children.Add(new TextBlock { Text = "Settings", Classes = { "SectionTitle" }, FontSize = 20 });
             Grid.SetColumn(titleStack, 0);
             headerGrid.Children.Add(titleStack);
 
@@ -194,10 +144,10 @@ namespace KeyPulse
             {
                 PlaceholderText = "Search settings...",
                 VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                TabIndex = 1,
                 IsTabStop = true
             };
-            ToolTip.SetTip(searchBox, "Type any keyword (e.g. startup, admin, theme, sound, typing, brightness, backup) to filter all settings instantly.");
+            ToolTip.SetTip(searchBox, "Search all settings");
+            Avalonia.Automation.AutomationProperties.SetName(searchBox, "Search settings");
             var clearSearchBtn = new Button
             {
                 Content = "✕",
@@ -237,13 +187,12 @@ namespace KeyPulse
             Grid.SetRow(headerGrid, 0);
             rootGrid.Children.Add(headerGrid);
 
-            string[] tabNames = { "General", "Appearance", "Brightness", "Desktop icons", "Backup & Updates" };
+            // Audit #10: three tabs instead of five (Appearance had one setting, Desktop Organizer none).
+            string[] tabNames = { "General", "Features", "Backup & updates" };
             string[] tabDescriptions = {
-                "Configure Windows startup behavior, privileges, sound effects, preferred browser, and typing speed.",
-                "Customize visual theme (System, Light, Dark) and interface appearance across KeyPulse.",
-                "Manage multi-monitor screen brightness, hardware DDC/CI control, and brightness hotkeys.",
-                "Save and restore desktop icon layouts across different monitor setups.",
-                "Check for updates, manage update channels, export/import backups, and factory reset."
+                "How KeyPulse starts, looks and behaves.",
+                "Brightness control, the gaming crosshair and Desktop Organizer.",
+                "Keep KeyPulse up to date and save a copy of your setup."
             };
 
             var tabStrip = new WrapPanel
@@ -273,14 +222,18 @@ namespace KeyPulse
                     Margin = new Avalonia.Thickness(0, 0, 6, 0),
                     Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand),
                     Focusable = true,
-                    TabIndex = 2 + i,
                     IsTabStop = true,
                     Background = AppBrush("AppPanelBrush"),
                     BorderBrush = AppBrush("AppBorderBrush"),
                     BorderThickness = new Avalonia.Thickness(1, 1, 1, 1),
+                    Classes = { "FocusRing" },
                     Child = text
                 };
-                Avalonia.Automation.AutomationProperties.SetName(ear, $"{tabNames[i]} Settings Tab");
+                Avalonia.Automation.AutomationProperties.SetName(ear, tabNames[i]);
+                // Audit #13: announced as a tab ("General, tab, 1 of 3"); selection is set in RefreshVisibleCards.
+                Avalonia.Automation.AutomationProperties.SetControlTypeOverride(ear, Avalonia.Automation.Peers.AutomationControlType.TabItem);
+                Avalonia.Automation.AutomationProperties.SetPositionInSet(ear, i + 1);
+                Avalonia.Automation.AutomationProperties.SetSizeOfSet(ear, tabNames.Length);
                 tabEars[i] = ear;
                 tabStrip.Children.Add(ear);
             }
@@ -294,15 +247,16 @@ namespace KeyPulse
                 Padding = new Avalonia.Thickness(10, 5),
                 FontSize = 11.5,
                 VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                TabIndex = 6,
                 IsTabStop = true
             };
-            ToolTip.SetTip(restoreTabDefaultsBtn, "Choose which settings go back to their defaults. Your shortcuts and saved desktop layouts are never deleted.");
+            ToolTip.SetTip(restoreTabDefaultsBtn, "Choose which settings go back to how they were when you installed KeyPulse. Your shortcuts and saved desktop layouts are never touched.");
 
             var cardsStack = new StackPanel { Spacing = 10, Margin = new Avalonia.Thickness(0, 0, 4, 0) };
             var settingCards = new List<(Border Card, int TabCategory, string Keywords)>();
+            var cardOrder = new Dictionary<Border, int>();
 
-            Border RegisterSettingCard(int tabCategory, string title, string tooltip, string keywords, Control bodyContent, bool isDangerZone = false)
+            // Audit #11: 'order' decides the top-to-bottom position inside a tab (most used first, advanced last).
+            Border RegisterSettingCard(int tabCategory, string title, string tooltip, string keywords, Control bodyContent, bool isDangerZone = false, int order = 50)
             {
                 var card = new Border
                 {
@@ -335,18 +289,19 @@ namespace KeyPulse
                 card.Child = stack;
 
                 settingCards.Add((card, tabCategory, (title + " " + keywords + " " + tooltip).ToLowerInvariant()));
+                cardOrder[card] = tabCategory * 1000 + order;
                 cardsStack.Children.Add(card);
                 return card;
             }
 
+            // ---- General: Start with Windows -----------------------------------------------------------
             var chk = new CheckBox
             {
-                Content = "Start KeyPulse automatically with Windows",
+                Content = "Start with Windows",
                 IsEnabled = false,
-                TabIndex = 10,
                 IsTabStop = true
             };
-            ToolTip.SetTip(chk, "Automatically launch KeyPulse hidden in your system tray whenever you sign in to Windows.");
+            ToolTip.SetTip(chk, "Starts KeyPulse quietly in the tray (next to the clock) when you sign in.");
             var startupStatus = new TextBlock
             {
                 Text = "Checking your Windows startup setting...",
@@ -384,8 +339,18 @@ namespace KeyPulse
                 chk.IsEnabled = true;
             };
 
+            var startupBody = new StackPanel { Spacing = 6 };
+            startupBody.Children.Add(chk);
+            startupBody.Children.Add(startupStatus);
+            RegisterSettingCard(0, "Start with Windows",
+                "When this is on, KeyPulse starts by itself every time you sign in to Windows and waits in the tray (the small icons next to the clock), so your shortcuts work right away without you opening anything.",
+                "startup boot launch windows login sign in automatic tray",
+                startupBody, order: 10);
+
+            // ---- General: Admin mode (advanced, last) ----------------------------------------------------
+            // Audit #8: never ask Task Scheduler on the UI thread. The switch starts from "elevated right now"
+            // and is disabled until LoadStartupStateAsync (on Opened) fills in the real admin-task state.
             bool isElevated = Program.IsElevated;
-            bool isWiredAdmin = Program.IsAdminTaskInstalled();
 
             // One switch: On = KeyPulse runs as admin (logon task installed). The extra button only appears when the
             // task is on but this session is not elevated yet.
@@ -393,9 +358,10 @@ namespace KeyPulse
             {
                 OnContent = "On",
                 OffContent = "Off",
-                TabIndex = 11,
+                IsEnabled = false,
                 VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
             };
+            Avalonia.Automation.AutomationProperties.SetName(adminToggle, "Run as admin");
             bool suppressAdminToggle = false;
 
             var adminStatusDesc = new TextBlock
@@ -407,11 +373,10 @@ namespace KeyPulse
 
             var adminBtn = new Button
             {
-                Content = "Restart as admin now",
+                Content = "Restart as admin",
                 Classes = { "Primary" },
                 Padding = new Thickness(14, 7),
                 Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand),
-                TabIndex = 12,
                 IsTabStop = true,
                 IsVisible = false
             };
@@ -431,18 +396,9 @@ namespace KeyPulse
                     ? "On: KeyPulse runs as admin. Turn off to go back to a normal user and restart."
                     : "Off: KeyPulse runs as a normal user. Turn on to run as admin (restarts KeyPulse).");
             }
-            RefreshAdminButtonState(isElevated, isWiredAdmin);
+            RefreshAdminButtonState(isElevated, false);
 
-            var sysIntegrationBody = new StackPanel { Spacing = 10 };
-            sysIntegrationBody.Children.Add(chk);
-            sysIntegrationBody.Children.Add(startupStatus);
-            sysIntegrationBody.Children.Add(new Border
-            {
-                Height = 1,
-                Background = AppBrush("AppBorderBrush"),
-                Margin = new Thickness(0, 4)
-            });
-
+            var adminBody = new StackPanel { Spacing = 8 };
             var privHeaderStack = new StackPanel
             {
                 Orientation = Avalonia.Layout.Orientation.Horizontal,
@@ -457,23 +413,21 @@ namespace KeyPulse
                 VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
             });
             privHeaderStack.Children.Add(adminToggle);
-            sysIntegrationBody.Children.Add(privHeaderStack);
-            sysIntegrationBody.Children.Add(adminStatusDesc);
-            sysIntegrationBody.Children.Add(adminBtn);
+            adminBody.Children.Add(privHeaderStack);
+            adminBody.Children.Add(adminStatusDesc);
+            adminBody.Children.Add(adminBtn);
+            RegisterSettingCard(0, "Advanced: admin mode",
+                "Windows blocks normal programs from sending keys to programs that run as administrator (like Task Manager or an admin terminal). Turn this on only if your shortcuts don't work in such apps. KeyPulse will then start with full rights at every sign-in, so leave it off if you don't need it.",
+                "admin administrator privilege elevate uac runas rights advanced",
+                adminBody, order: 90);
 
-            RegisterSettingCard(0, "Windows Integration & Privileges",
-                "Controls whether KeyPulse starts automatically with Windows and whether it runs with Administrator rights to inject keys into elevated consoles and admin apps.",
-                "startup boot launch windows login automatic tray admin administrator privilege elevate uac runas rights",
-                sysIntegrationBody);
-
+            // ---- General: Sound ----------------------------------------------------------------------
             var soundChk = new CheckBox
             {
-                Content = "Play app sound effects",
+                Content = "Sound effects",
                 IsChecked = _currentConfig.SoundEnabled,
-                TabIndex = 12,
                 IsTabStop = true
             };
-            ToolTip.SetTip(soundChk, "Play subtle audio feedback when clicking buttons, adding/removing shortcuts, cycling screen brightness, or hitting an error.");
             soundChk.IsCheckedChanged += (s, ev) =>
             {
                 if (suppressSyncEvents) return;
@@ -484,41 +438,25 @@ namespace KeyPulse
             };
             var soundBody = new StackPanel { Spacing = 4 };
             soundBody.Children.Add(soundChk);
-            soundBody.Children.Add(new TextBlock
-            {
-                Text = "Plays subtle audio chimes for button clicks, shortcut changes, brightness presets, layout actions, and error alerts.",
-                Classes = { "Muted" },
-                FontSize = 11.5,
-                TextWrapping = Avalonia.Media.TextWrapping.Wrap
-            });
-            RegisterSettingCard(0, "Sound Effects",
-                "Turns all KeyPulse sound effects on or off, including button clicks, brightness step chimes, desktop layout notifications, and error alerts.",
+            RegisterSettingCard(0, "Sound",
+                "Plays short, quiet sounds when you click buttons, change a shortcut, step screen brightness or when something goes wrong. Turn it off for a silent KeyPulse.",
                 "sound audio effects mute click chime volume",
-                soundBody);
+                soundBody, order: 60);
 
-
-            var speedPresetPanel = new StackPanel
-            {
-                Orientation = Avalonia.Layout.Orientation.Horizontal,
-                Spacing = 6
-            };
+            // ---- General: Typing speed (audit #12: one choice, custom stepper only when asked for) ------
             int[] speedPresetValues = { TypingDelayFast, TypingDelayNormal, TypingDelayCompatible };
-            string[] speedPresetNames = { "Fast (1 ms — Recommended)", "Normal (6 ms)", "Compatible (18 ms)" };
-            var speedPresetButtons = new Button[speedPresetValues.Length];
+            string[] speedPresetNames = { "Fast (recommended)", "Normal", "Safe (slow apps, remote desktop)" };
+            var speedRadios = new RadioButton[speedPresetValues.Length];
+            var speedCustomRadio = new RadioButton { Content = "Custom", GroupName = "KeyPulseTypingSpeed", IsTabStop = true };
+            var speedChoicePanel = new StackPanel { Spacing = 4 };
 
             var speedCustomPanel = new StackPanel
             {
                 Orientation = Avalonia.Layout.Orientation.Horizontal,
                 Spacing = 6,
                 VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                Margin = new Avalonia.Thickness(0, 4, 0, 0)
+                Margin = new Avalonia.Thickness(28, 2, 0, 0)
             };
-            speedCustomPanel.Children.Add(new TextBlock
-            {
-                Text = "Custom delay:",
-                FontSize = 12,
-                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
-            });
             var speedMinusBtn = new Button
             {
                 Content = "−",
@@ -528,10 +466,10 @@ namespace KeyPulse
                 Padding = new Avalonia.Thickness(0),
                 HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center,
                 VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                TabIndex = 24,
                 IsTabStop = true
             };
-            ToolTip.SetTip(speedMinusBtn, "Decrease typing delay by 1 ms (faster typing).");
+            ToolTip.SetTip(speedMinusBtn, "1 ms faster");
+            Avalonia.Automation.AutomationProperties.SetName(speedMinusBtn, "1 millisecond faster");
             var speedCustomBox = new TextBox
             {
                 Width = 54,
@@ -543,10 +481,10 @@ namespace KeyPulse
                 VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
                 VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center,
                 Text = NormalizeTypingDelay(_currentConfig.TypingDelayMs).ToString(),
-                TabIndex = 25,
                 IsTabStop = true
             };
-            ToolTip.SetTip(speedCustomBox, "Enter a custom millisecond pause between characters (1 to 200 ms). Higher numbers prevent dropped letters in slow remote desktop or console windows.");
+            ToolTip.SetTip(speedCustomBox, "Pause between letters, 1–200 ms");
+            Avalonia.Automation.AutomationProperties.SetName(speedCustomBox, "Pause between letters in milliseconds");
             var speedPlusBtn = new Button
             {
                 Content = "+",
@@ -556,32 +494,38 @@ namespace KeyPulse
                 Padding = new Avalonia.Thickness(0),
                 HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center,
                 VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                TabIndex = 26,
                 IsTabStop = true
             };
-            ToolTip.SetTip(speedPlusBtn, "Increase typing delay by 1 ms (more compatible with slow apps).");
+            ToolTip.SetTip(speedPlusBtn, "1 ms slower");
+            Avalonia.Automation.AutomationProperties.SetName(speedPlusBtn, "1 millisecond slower");
             speedCustomPanel.Children.Add(speedMinusBtn);
             speedCustomPanel.Children.Add(speedCustomBox);
             speedCustomPanel.Children.Add(speedPlusBtn);
             speedCustomPanel.Children.Add(new TextBlock
             {
-                Text = "ms pause between characters (1–200 ms)",
+                Text = "ms between letters (1–200)",
                 Classes = { "Muted" },
                 FontSize = 11.5,
                 VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
             });
+            var speedErrorText = new TextBlock
+            {
+                Classes = { "ErrorText" },
+                FontSize = 11,
+                IsVisible = false,
+                Margin = new Thickness(28, 2, 0, 0)
+            };
 
+            bool forceCustomSpeed = false;
             void SyncSpeedUiFromValue(int delayMs)
             {
                 int clamped = NormalizeTypingDelay(delayMs);
                 speedCustomBox.Text = clamped.ToString();
-                for (int i = 0; i < speedPresetValues.Length; i++)
-                {
-                    bool isMatch = speedPresetValues[i] == clamped;
-                    speedPresetButtons[i].Classes.Remove("Primary");
-                    speedPresetButtons[i].Classes.Remove("Secondary");
-                    speedPresetButtons[i].Classes.Add(isMatch ? "Primary" : "Secondary");
-                }
+                int presetIdx = Array.IndexOf(speedPresetValues, clamped);
+                bool custom = forceCustomSpeed || presetIdx < 0;
+                for (int i = 0; i < speedRadios.Length; i++) speedRadios[i].IsChecked = !custom && i == presetIdx;
+                speedCustomRadio.IsChecked = custom;
+                speedCustomPanel.IsVisible = custom;
                 speedMinusBtn.IsEnabled = clamped > 1;
                 speedPlusBtn.IsEnabled = clamped < 200;
             }
@@ -591,6 +535,7 @@ namespace KeyPulse
                 int clamped = NormalizeTypingDelay(newDelay);
                 _currentConfig.TypingDelayMs = clamped;
                 InputSimulator.CharacterDelayMs = clamped;
+                speedErrorText.IsVisible = false; // audit #19: a valid value clears the old error
                 suppressSyncEvents = true;
                 try
                 {
@@ -606,25 +551,33 @@ namespace KeyPulse
             for (int i = 0; i < speedPresetValues.Length; i++)
             {
                 int presetVal = speedPresetValues[i];
-                var spBtn = new Button
+                var radio = new RadioButton
                 {
                     Content = speedPresetNames[i],
-                    Classes = { _currentConfig.TypingDelayMs == presetVal ? "Primary" : "Secondary" },
-                    Padding = new Thickness(10, 5),
-                    FontSize = 11.5,
-                    Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand),
-                    TabIndex = 21 + i,
+                    GroupName = "KeyPulseTypingSpeed",
                     IsTabStop = true
                 };
-                spBtn.Click += (_, _) =>
+                radio.IsCheckedChanged += (_, _) =>
                 {
+                    if (suppressSyncEvents || radio.IsChecked != true) return;
                     Program.PlaySound("click");
+                    forceCustomSpeed = false;
                     ApplyTypingDelayMs(presetVal);
                 };
-                speedPresetButtons[i] = spBtn;
-                speedPresetPanel.Children.Add(spBtn);
+                speedRadios[i] = radio;
+                speedChoicePanel.Children.Add(radio);
             }
+            speedCustomRadio.IsCheckedChanged += (_, _) =>
+            {
+                if (suppressSyncEvents || speedCustomRadio.IsChecked != true) return;
+                forceCustomSpeed = true;
+                speedCustomPanel.IsVisible = true;
+                speedCustomBox.Focus();
+            };
+            speedChoicePanel.Children.Add(speedCustomRadio);
+            suppressSyncEvents = true;
             SyncSpeedUiFromValue(_currentConfig.TypingDelayMs);
+            suppressSyncEvents = false;
 
             speedMinusBtn.Click += (_, _) =>
             {
@@ -636,25 +589,17 @@ namespace KeyPulse
                 Program.PlaySound("click");
                 ApplyTypingDelayMs(_currentConfig.TypingDelayMs + 1);
             };
-            var speedErrorText = new TextBlock
-            {
-                Classes = { "ErrorText" },
-                FontSize = 11,
-                IsVisible = false,
-                Margin = new Thickness(0, 2, 0, 0)
-            };
 
             void CommitCustomSpeedBox()
             {
                 if (suppressSyncEvents) return;
                 if (int.TryParse(speedCustomBox.Text?.Trim(), out int parsed) && parsed >= 1 && parsed <= 200)
                 {
-                    speedErrorText.IsVisible = false;
                     ApplyTypingDelayMs(parsed);
                 }
                 else
                 {
-                    speedErrorText.Text = "Please enter a valid delay between 1 and 200 ms.";
+                    speedErrorText.Text = "Enter a number from 1 to 200.";
                     speedErrorText.IsVisible = true;
                     speedCustomBox.Text = _currentConfig.TypingDelayMs.ToString();
                 }
@@ -670,52 +615,34 @@ namespace KeyPulse
             };
 
             var speedBody = new StackPanel { Spacing = 6 };
-            speedBody.Children.Add(speedPresetPanel);
+            speedBody.Children.Add(speedChoicePanel);
             speedBody.Children.Add(speedCustomPanel);
             speedBody.Children.Add(speedErrorText);
-            speedBody.Children.Add(new TextBlock
-            {
-                Text = "Only affects the 'Type text' action. Increase the delay if characters are skipped in older consoles, VMs, or remote desktop sessions.",
-                Classes = { "Muted" },
-                FontSize = 11.5,
-                TextWrapping = Avalonia.Media.TextWrapping.Wrap
-            });
-            RegisterSettingCard(0, "Simulated Typing Speed",
-                "Controls the pause (in milliseconds) between keystrokes injected by the 'Type text' action. Fast (1 ms) is instant; Compatible (18 ms) or Custom prevents dropped characters in laggy remote sessions.",
-                "typing speed delay milliseconds ms fast normal compatible console remote rdp",
-                speedBody);
+            RegisterSettingCard(0, "Typing speed",
+                "How fast 'Type text' shortcuts type for you. Fast works almost everywhere. If letters go missing or come out in the wrong order (slow apps, remote desktop, virtual machines), pick Safe, or Custom to set the pause between letters yourself.",
+                "typing speed delay milliseconds ms fast normal safe compatible custom console remote rdp",
+                speedBody, order: 40);
 
+            // ---- General: Browser --------------------------------------------------------------------
             var browserPanel = new StackPanel { Spacing = 6 };
-            var browserRow = new StackPanel
-            {
-                Orientation = Avalonia.Layout.Orientation.Horizontal,
-                Spacing = 10,
-                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
-            };
-            browserRow.Children.Add(new TextBlock
-            {
-                Text = "Preferred browser:",
-                FontSize = 12,
-                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
-            });
-
             var browserCombo = new ComboBox
             {
                 ItemsSource = new[]
                 {
-                    "System Default (Recommended)",
+                    "Windows default (recommended)",
                     "Google Chrome",
                     "Microsoft Edge",
                     "Mozilla Firefox",
-                    "Brave Browser"
+                    "Brave"
                 },
-                Width = 240,
-                TabIndex = 27,
+                Width = 280,
                 IsTabStop = true
             };
-            ToolTip.SetTip(browserCombo, "Select which browser opens when launching web link shortcuts. 'System Default' uses whatever browser is configured in Windows.");
+            Avalonia.Automation.AutomationProperties.SetName(browserCombo, "Browser for web links");
+            ToolTip.SetTip(browserCombo, "Browser for web link shortcuts");
 
             string[] browserKeys = { "System", "Chrome", "Edge", "Firefox", "Brave" };
+            string[] browserNames = { "your Windows default browser", "Google Chrome", "Microsoft Edge", "Mozilla Firefox", "Brave" };
             int GetBrowserKeyIndex(string? key)
             {
                 for (int i = 0; i < browserKeys.Length; i++)
@@ -725,8 +652,7 @@ namespace KeyPulse
                 return 0;
             }
 
-            browserRow.Children.Add(browserCombo);
-            browserPanel.Children.Add(browserRow);
+            browserPanel.Children.Add(browserCombo);
 
             var browserStatusText = new TextBlock
             {
@@ -738,21 +664,22 @@ namespace KeyPulse
             void RefreshBrowserStateUi()
             {
                 string pref = BrowserDetectionService.ResolvePreference(_currentConfig);
-                browserCombo.SelectedIndex = GetBrowserKeyIndex(pref);
+                int idx = GetBrowserKeyIndex(pref);
+                browserCombo.SelectedIndex = idx;
 
                 if (string.Equals(pref, "System", StringComparison.OrdinalIgnoreCase))
                 {
-                    browserStatusText.Text = "✓ Web links will launch in your default Windows browser (Edge, Chrome, Firefox, Brave, etc.).";
+                    browserStatusText.Text = "✓ Web links open in your Windows default browser.";
                     browserStatusText.Foreground = AppBrush("AppTextMutedBrush");
                 }
                 else if (BrowserDetectionService.TryFindBrowser(pref, out _))
                 {
-                    browserStatusText.Text = $"✓ {pref} detected on this PC. Web link shortcuts will launch explicitly in {pref}.";
+                    browserStatusText.Text = $"✓ Web links open in {browserNames[idx]}.";
                     browserStatusText.Foreground = AppBrush("AppSuccessSoftBrush");
                 }
                 else
                 {
-                    browserStatusText.Text = $"⚠️ {pref} was not detected on this PC — web links will automatically fall back to your default Windows browser.";
+                    browserStatusText.Text = $"⚠ {browserNames[idx]} isn't installed, so web links open in your Windows default browser.";
                     browserStatusText.Foreground = AppBrush("AppWarningBrush");
                 }
             }
@@ -762,85 +689,77 @@ namespace KeyPulse
                 if (suppressSyncEvents) return;
                 int idx = Math.Clamp(browserCombo.SelectedIndex, 0, browserKeys.Length - 1);
                 _currentConfig.PreferredBrowser = browserKeys[idx];
-                _currentConfig.UseGoogleChromeForUrls = (browserKeys[idx] == "Chrome");
-                RefreshBrowserStateUi();
+                // Audit #20: PreferredBrowser is the one source of truth; the old Chrome-only flag is only
+                // read as a fallback for very old configs, so it is cleared instead of kept in step.
+                _currentConfig.UseGoogleChromeForUrls = false;
+                suppressSyncEvents = true;
+                try { RefreshBrowserStateUi(); } finally { suppressSyncEvents = false; }
                 SaveConfig();
             };
+            suppressSyncEvents = true;
             RefreshBrowserStateUi();
+            suppressSyncEvents = false;
 
-            RegisterSettingCard(0, "Web Browser for URLs",
-                "Determines whether website shortcuts explicitly launch your selected browser or open in your default Windows browser.",
+            RegisterSettingCard(0, "Browser",
+                "Which browser opens your 'Open website' shortcuts. 'Windows default' uses whatever browser Windows already opens links in. If you pick a browser that isn't installed, links still open in the Windows default.",
                 "browser google chrome url web link website edge firefox brave default",
-                browserPanel);
+                browserPanel, order: 30);
 
+            // ---- General: Theme ----------------------------------------------------------------------
             var themeSegmentedPanel = new StackPanel
             {
                 Orientation = Avalonia.Layout.Orientation.Horizontal,
-                Spacing = 6
+                Spacing = 16
             };
-            string[] themeOptions = { "Match Windows (Default)", "Light", "Dark" };
+            // UX audit #5: radio buttons, so the chosen theme is exposed as "selected" to screen readers.
+            string[] themeOptions = { "Match Windows", "Light", "Dark" };
             string[] themeValues = { "System", "Light", "Dark" };
-            var themeSegmentButtons = new Button[themeOptions.Length];
+            var themeSegmentButtons = new RadioButton[themeOptions.Length];
             for (int i = 0; i < themeOptions.Length; i++)
             {
                 int capturedIdx = i;
-                var tBtn = new Button
+                var tBtn = new RadioButton
                 {
                     Content = themeOptions[i],
-                    Classes = { string.Equals(_currentConfig.Theme, themeValues[i], StringComparison.OrdinalIgnoreCase) ? "Primary" : "Secondary" },
-                    Padding = new Thickness(14, 6),
-                    FontSize = 12,
-                    Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand),
-                    TabIndex = 30 + i,
+                    GroupName = "KeyPulseTheme",
+                    IsChecked = string.Equals(_currentConfig.Theme, themeValues[i], StringComparison.OrdinalIgnoreCase),
                     IsTabStop = true
                 };
-                tBtn.Click += (_, _) =>
+                tBtn.IsCheckedChanged += (_, _) =>
                 {
+                    if (suppressSyncEvents || tBtn.IsChecked != true) return;
+                    if (string.Equals(_currentConfig.Theme, themeValues[capturedIdx], StringComparison.OrdinalIgnoreCase)) return;
                     Program.PlaySound("click");
                     _currentConfig.Theme = themeValues[capturedIdx];
                     App.ApplyTheme(_currentConfig.Theme);
                     SaveConfig();
-                    for (int j = 0; j < themeSegmentButtons.Length; j++)
-                    {
-                        themeSegmentButtons[j].Classes.Remove("Primary");
-                        themeSegmentButtons[j].Classes.Remove("Secondary");
-                        themeSegmentButtons[j].Classes.Add(j == capturedIdx ? "Primary" : "Secondary");
-                    }
                 };
                 themeSegmentButtons[i] = tBtn;
                 themeSegmentedPanel.Children.Add(tBtn);
             }
-            var themeBody = new StackPanel { Spacing = 6 };
-            themeBody.Children.Add(themeSegmentedPanel);
-            themeBody.Children.Add(new TextBlock
-            {
-                Text = "Switches all KeyPulse windows and dialogs between Light and Dark color schemes immediately.",
-                Classes = { "Muted" },
-                FontSize = 11.5,
-                TextWrapping = Avalonia.Media.TextWrapping.Wrap
-            });
-            RegisterSettingCard(1, "Appearance & Theme",
-                "Changes the visual color theme across KeyPulse. 'Match Windows' automatically switches between Light and Dark based on your Windows system settings.",
-                "appearance theme dark light mode color windows",
-                themeBody);
+            if (!themeSegmentButtons.Any(b => b.IsChecked == true)) themeSegmentButtons[0].IsChecked = true;
+            RegisterSettingCard(0, "Theme",
+                "Light or dark colours for every KeyPulse window. 'Match Windows' follows the light or dark mode you chose in Windows settings and switches with it automatically.",
+                "appearance theme dark light mode color colour windows",
+                themeSegmentedPanel, order: 20);
 
+            // ---- Features: Brightness ----------------------------------------------------------------
             var sbCfg = ScreenBrightnessService.LoadConfig();
+            const string SbOnText = "On: you can change monitor brightness from KeyPulse.";
+            const string SbOffText = "Off: KeyPulse doesn't talk to your monitors at all.";
 
             var sbEnableChk = new CheckBox
             {
                 Content = "Turn on brightness control",
                 IsChecked = sbCfg.IsFeatureActive,
                 FontWeight = Avalonia.Media.FontWeight.SemiBold,
-                TabIndex = 32,
                 IsTabStop = true
             };
-            ToolTip.SetTip(sbEnableChk, "When unchecked, KeyPulse completely disables all Screen Brightness menus, shortcuts, background monitor polling, and DDC/CI communications.");
+            ToolTip.SetTip(sbEnableChk, "Off: no brightness menus, keys or monitor communication.");
 
             var sbStatusText = new TextBlock
             {
-                Text = sbCfg.IsFeatureActive
-                    ? "Hardware display control is active."
-                    : "Hardware display control is completely turned off. No hardware queries or DDC/CI communications will occur.",
+                Text = sbCfg.IsFeatureActive ? SbOnText : SbOffText,
                 Classes = { "Muted" },
                 FontSize = 11.5,
                 TextWrapping = Avalonia.Media.TextWrapping.Wrap
@@ -852,6 +771,56 @@ namespace KeyPulse
                 IsVisible = sbCfg.IsFeatureActive
             };
 
+            // Tray left-click (audit #10: shown in General, next to the other "how KeyPulse behaves" options).
+            var trayLeftClickChk = new CheckBox
+            {
+                Content = "Left-click on the tray icon opens the Brightness slider",
+                IsChecked = sbCfg.TrayLeftClickOpensBrightness,
+                IsEnabled = sbCfg.IsFeatureActive,
+                IsTabStop = true
+            };
+            var trayLeftClickHint = new TextBlock
+            {
+                Classes = { "Muted" },
+                FontSize = 11.5,
+                TextWrapping = Avalonia.Media.TextWrapping.Wrap
+            };
+
+            Border? crosshairCard = null;
+            TextBlock? crosshairSummary = null;
+
+            // Audit #1 / #4: the brightness controls always show the real state, whoever changed it
+            // (this checkbox, the Brightness window, a restore, a reset or the tray).
+            void SyncBrightnessUi()
+            {
+                var cur = ScreenBrightnessService.LoadConfig();
+                bool active = cur.IsFeatureActive;
+                bool prev = suppressSyncEvents;
+                suppressSyncEvents = true;
+                try
+                {
+                    sbEnableChk.IsChecked = active;
+                    sbControlsPanel.IsVisible = active;
+                    sbStatusText.Text = active ? SbOnText : SbOffText;
+                    trayLeftClickChk.IsChecked = cur.TrayLeftClickOpensBrightness;
+                    trayLeftClickChk.IsEnabled = active;
+                    trayLeftClickHint.Text = active
+                        ? "Off: left-click opens your shortcuts. Shortcuts is always in the right-click menu too."
+                        : "Available while brightness control is on (Features tab).";
+                    if (crosshairSummary != null)
+                    {
+                        var cs = ScreenBrightnessService.GetCrosshairSettings();
+                        crosshairSummary.Text = cs.Enabled
+                            ? $"On • {GamingCrosshair.Styles.First(x => x.Style == cs.Style).Name} • size {cs.Size}%"
+                            : "Off.";
+                    }
+                }
+                finally
+                {
+                    suppressSyncEvents = prev;
+                }
+            }
+
             sbEnableChk.IsCheckedChanged += async (s, ev) =>
             {
                 if (suppressSyncEvents) return;
@@ -860,24 +829,7 @@ namespace KeyPulse
 
                 if (wantEnabled)
                 {
-                    if (!cfg.DisclaimerAccepted)
-                    {
-                        bool accepted = await ScreenBrightnessService.ShowDisclaimerDialogAsync(w);
-                        if (!accepted)
-                        {
-                            suppressSyncEvents = true;
-                            sbEnableChk.IsChecked = false;
-                            suppressSyncEvents = false;
-                            return;
-                        }
-                    }
-                    else
-                    {
-                        cfg.Enabled = true;
-                        ScreenBrightnessService.SaveConfig(cfg);
-                        ScreenBrightnessService.RegisterBrightnessHotkeys();
-                        ScreenBrightnessService.NotifyStateChanged();
-                    }
+                    await ScreenBrightnessService.EnsureEnabledAsync(w);
                 }
                 else
                 {
@@ -888,49 +840,41 @@ namespace KeyPulse
                     ScreenBrightnessService.NotifyStateChanged();
                 }
 
-                bool active = ScreenBrightnessService.IsFeatureActive;
-                sbControlsPanel.IsVisible = active;
-                sbStatusText.Text = active
-                    ? "Hardware display control is active."
-                    : "Hardware display control is completely turned off. No hardware queries or DDC/CI communications will occur.";
+                SyncBrightnessUi();
             };
+
+            // Audit #7: hand over to the other window. Settings closes first, so the window it opens is
+            // never owned by (and closed together with) Settings.
+            void HandOffTo(Action open)
+            {
+                Program.PlaySound("click");
+                w.Close();
+                Avalonia.Threading.Dispatcher.UIThread.Post(open);
+            }
+
             var openBrightnessBtn = new Button
             {
-                Content = "Open Brightness settings...",
+                Content = "Open Brightness settings…",
                 Classes = { "Secondary" },
                 Width = 270,
                 HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left,
                 HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center,
                 Margin = new Avalonia.Thickness(0, 4, 0, 0),
-                TabIndex = 34,
                 IsTabStop = true
             };
-            ToolTip.SetTip(openBrightnessBtn, "Screens, shortcuts, presets and Focus Mode.");
-            openBrightnessBtn.Click += (s, ev) =>
-            {
-                Program.PlaySound("click");
-                ScreenBrightnessWindow.OpenWindow(w);
-            };
-            sbControlsPanel.Children.Add(new TextBlock
-            {
-                Text = "All brightness options - screens, shortcuts, presets and Focus Mode - are in Brightness settings.",
-                Classes = { "Muted" },
-                FontSize = 11.5,
-                TextWrapping = Avalonia.Media.TextWrapping.Wrap
-            });
+            ToolTip.SetTip(openBrightnessBtn, "Screens, brightness keys, presets and Focus Mode. Closes Settings.");
+            openBrightnessBtn.Click += (s, ev) => HandOffTo(() => ScreenBrightnessWindow.OpenWindow(IsVisible ? this : null));
             sbControlsPanel.Children.Add(openBrightnessBtn);
 
-            // Only offered while brightness control is on (this panel is hidden otherwise); turning the
-            // feature off makes the tray left-click open Custom Shortcut Keys again.
-            var trayLeftClickChk = new CheckBox
-            {
-                Content = "Left-click the tray icon to open the Brightness slider",
-                IsChecked = sbCfg.TrayLeftClickOpensBrightness,
-                Margin = new Avalonia.Thickness(0, 6, 0, 0),
-                TabIndex = 35,
-                IsTabStop = true
-            };
-            ToolTip.SetTip(trayLeftClickChk, "On: one left-click opens the Brightness slider, and Custom Shortcut Keys is in the right-click menu. Off: left-click opens Custom Shortcut Keys.");
+            var sbBody = new StackPanel { Spacing = 8 };
+            sbBody.Children.Add(sbEnableChk);
+            sbBody.Children.Add(sbStatusText);
+            sbBody.Children.Add(sbControlsPanel);
+            RegisterSettingCard(1, "Brightness",
+                "Change the brightness and contrast of your monitors from your keyboard or the tray, without pressing the buttons on the monitor itself. The first time you turn it on, KeyPulse explains how it talks to your monitors and asks you to agree.",
+                "screen brightness contrast monitor display ddc backlight preset cycle sync lock focus",
+                sbBody, order: 10);
+
             trayLeftClickChk.IsCheckedChanged += (s, ev) =>
             {
                 if (suppressSyncEvents) return;
@@ -938,25 +882,37 @@ namespace KeyPulse
                 cfg.TrayLeftClickOpensBrightness = trayLeftClickChk.IsChecked == true;
                 ScreenBrightnessService.SaveConfig(cfg);
             };
-            sbControlsPanel.Children.Add(trayLeftClickChk);
-            sbControlsPanel.Children.Add(new TextBlock
+            var trayBody = new StackPanel { Spacing = 4 };
+            trayBody.Children.Add(trayLeftClickChk);
+            trayBody.Children.Add(trayLeftClickHint);
+            RegisterSettingCard(0, "Tray icon",
+                "What happens when you left-click the KeyPulse icon next to the clock. Normally it opens your shortcuts; with this on it opens the Brightness slider instead. Right-click always shows the full menu.",
+                "tray icon left click notification area brightness slider shortcuts",
+                trayBody, order: 70);
+
+            // ---- Features: Gaming crosshair ----------------------------------------------------------
+            crosshairSummary = new TextBlock { Classes = { "Muted" }, FontSize = 11.5, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+            var openCrosshairBtn = new Button
             {
-                Text = "Custom Shortcut Keys is always in the tray icon's right-click menu.",
-                Classes = { "Muted" },
-                FontSize = 11.5,
-                TextWrapping = Avalonia.Media.TextWrapping.Wrap
-            });
+                Content = "Open Crosshair settings…",
+                Classes = { "Secondary" },
+                Width = 270,
+                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left,
+                HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center,
+                IsTabStop = true
+            };
+            ToolTip.SetTip(openCrosshairBtn, "Shape, size, thickness, colours and games. Closes Settings.");
+            openCrosshairBtn.Click += (_, _) => HandOffTo(() => CrosshairSettingsWindow.Open());
+            var crosshairBody = new StackPanel { Spacing = 6 };
+            crosshairBody.Children.Add(crosshairSummary);
+            crosshairBody.Children.Add(openCrosshairBtn);
+            crosshairCard = RegisterSettingCard(1, "Gaming crosshair",
+                "Draws a small aiming dot or cross in the middle of your main screen while you play. It is only drawn on top of the screen: KeyPulse never touches or reads the game. Works in Windowed Fullscreen (borderless) and windowed games.",
+                "gaming game crosshair reticle aim dot cross fortnite overlay fullscreen",
+                crosshairBody, order: 20);
+            SyncBrightnessUi();
 
-            var sbBody = new StackPanel { Spacing = 8 };
-            sbBody.Children.Add(sbEnableChk);
-            sbBody.Children.Add(sbStatusText);
-            sbBody.Children.Add(sbControlsPanel);
-            RegisterSettingCard(2, "Brightness",
-                "Control monitor brightness and contrast from KeyPulse, without the monitor's own buttons.",
-                "screen brightness contrast monitor display ddc backlight preset cycle sync lock",
-                sbBody);
-
-            var doCfg = DesktopOrganizerService.LoadConfig();
+            // ---- Features: Desktop Organizer ---------------------------------------------------------
             var doSummaryText = new TextBlock
             {
                 Classes = { "Muted" },
@@ -968,46 +924,41 @@ namespace KeyPulse
                 var curCfg = DesktopOrganizerService.LoadConfig();
                 int manualCount = curCfg.Profiles.Count(p => !p.IsAutoSnapshot);
                 int autoCount = curCfg.Profiles.Count(p => p.IsAutoSnapshot);
-                string autoRestoreState = curCfg.AutoRestoreOnDisplayChange ? "On" : "Off";
-                string autoSnapState = curCfg.AutoPeriodicSnapshotEnabled ? $"Every {Math.Clamp(curCfg.AutoSnapshotIntervalDays, 1, 30)}d" : "Off";
-                doSummaryText.Text = $"Saved layouts: {manualCount} manual, {autoCount} auto-backup • Auto-restore: {autoRestoreState} • Auto-backup: {autoSnapState}.";
+                string autoRestoreState = curCfg.AutoRestoreOnDisplayChange ? "on" : "off";
+                int days = Math.Clamp(curCfg.AutoSnapshotIntervalDays, 1, 30);
+                string autoSnapState = curCfg.AutoPeriodicSnapshotEnabled ? $"every {days} day{(days == 1 ? "" : "s")}" : "off";
+                doSummaryText.Text = $"{manualCount} saved layout{(manualCount == 1 ? "" : "s")}, {autoCount} automatic. Restore when screens change: {autoRestoreState}. Automatic save: {autoSnapState}.";
             }
             RefreshDesktopOrganizerSummary();
 
             var openOrganizerBtn = new Button
             {
-                Content = "Open Desktop Organizer...",
+                Content = "Open Desktop Organizer…",
                 Classes = { "Secondary" },
                 Width = 270,
                 HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left,
                 HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center,
                 Margin = new Avalonia.Thickness(0, 4, 0, 0),
-                TabIndex = 37,
                 IsTabStop = true
             };
-            ToolTip.SetTip(openOrganizerBtn, "Save and restore desktop icon layouts. Automatic restore and backups are under \"Automatic\" there.");
-            openOrganizerBtn.Click += (s, ev) =>
-            {
-                Program.PlaySound("click");
-                DesktopOrganizerWindow.OpenOrganizer(w);
-            };
+            ToolTip.SetTip(openOrganizerBtn, "Automatic restore and saves are under \"Automatic\" there. Closes Settings.");
+            openOrganizerBtn.Click += (s, ev) => HandOffTo(() => DesktopOrganizerWindow.OpenOrganizer(IsVisible ? this : null));
             var doBody = new StackPanel { Spacing = 6 };
             doBody.Children.Add(doSummaryText);
             doBody.Children.Add(openOrganizerBtn);
-            RegisterSettingCard(3, "Desktop Organizer",
-                "Saves and restores your desktop icon positions across single or multi-monitor setups, with optional auto-restore when displays connect or change resolution.",
+            RegisterSettingCard(1, "Desktop Organizer",
+                "Remembers where your desktop icons are and puts them back, for example after you plug in or remove a screen and Windows shuffles them around.",
                 "desktop icon organizer layout restore snapshot monitor grid",
-                doBody);
+                doBody, order: 30);
 
-
+            // ---- Backup & updates: Updates -----------------------------------------------------------
             var autoUpdateCheck = new CheckBox
             {
-                Content = "Automatically check for updates on startup",
+                Content = "Check for updates automatically",
                 IsChecked = _currentConfig.AutoCheckForUpdates,
-                TabIndex = 38,
                 IsTabStop = true
             };
-            ToolTip.SetTip(autoUpdateCheck, "When checked, KeyPulse quietly checks GitHub releases for updates in the background and notifies you if a new version is available.");
+            ToolTip.SetTip(autoUpdateCheck, "Checks about 10 minutes after KeyPulse starts, then once a day, and tells you when a new version is out. Nothing is installed without asking.");
 
             var channelPanel = new StackPanel
             {
@@ -1018,19 +969,19 @@ namespace KeyPulse
             };
             channelPanel.Children.Add(new TextBlock
             {
-                Text = "Update channel:",
+                Text = "Update channel",
                 FontSize = 12,
                 VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
             });
             var channelCombo = new ComboBox
             {
-                ItemsSource = new[] { "Stable (Recommended)", "Preview / Beta" },
+                ItemsSource = new[] { "Stable (recommended)", "Beta" },
                 SelectedIndex = string.Equals(_currentConfig.UpdateChannel, "Beta", StringComparison.OrdinalIgnoreCase) ? 1 : 0,
                 Width = 200,
-                TabIndex = 39,
                 IsTabStop = true
             };
-            ToolTip.SetTip(channelCombo, "Select which release channel to receive updates from. Stable is thoroughly tested; Preview includes early experimental features.");
+            Avalonia.Automation.AutomationProperties.SetName(channelCombo, "Update channel");
+            ToolTip.SetTip(channelCombo, "Stable is fully tested. Beta gets new features first. Used by automatic checks and by Check now.");
             channelCombo.SelectionChanged += (_, _) =>
             {
                 if (suppressSyncEvents) return;
@@ -1039,32 +990,23 @@ namespace KeyPulse
             };
             channelPanel.Children.Add(channelCombo);
 
-            void RefreshUpdateChannelInteractivity()
-            {
-                bool enabled = autoUpdateCheck.IsChecked == true;
-                channelCombo.IsEnabled = enabled;
-                channelPanel.Opacity = enabled ? 1.0 : 0.55;
-            }
-
+            // Audit #3: the channel is never greyed out - "Check now" uses it even with automatic checks off.
             autoUpdateCheck.IsCheckedChanged += (_, _) =>
             {
                 if (suppressSyncEvents) return;
                 _currentConfig.AutoCheckForUpdates = autoUpdateCheck.IsChecked == true;
-                RefreshUpdateChannelInteractivity();
                 SaveConfig();
             };
-            RefreshUpdateChannelInteractivity();
 
             var checkUpdatesBtn = new Button
             {
-                Content = "Check for Updates Now",
+                Content = "Check now",
                 Classes = { "Secondary" },
                 Padding = new Thickness(14, 6),
                 FontSize = 12,
-                TabIndex = 40,
                 IsTabStop = true
             };
-            ToolTip.SetTip(checkUpdatesBtn, "Immediately check GitHub for a newer version of KeyPulse.");
+            ToolTip.SetTip(checkUpdatesBtn, "Look for a newer version right now");
 
             var updateStatusTxt = new TextBlock
             {
@@ -1078,31 +1020,32 @@ namespace KeyPulse
             {
                 Program.PlaySound("click");
                 checkUpdatesBtn.IsEnabled = false;
-                updateStatusTxt.Text = "Checking for updates...";
-                updateStatusTxt.Foreground = AppBrush("AppWarningBrush");
+                updateStatusTxt.Text = "Checking for updates…";
+                updateStatusTxt.Foreground = AppBrush("AppTextMutedBrush");
                 try
                 {
                     var result = await UpdateChecker.CheckAsync(_currentConfig.UpdateChannel ?? "Stable");
                     if (!result.Succeeded)
                     {
-                        updateStatusTxt.Text = $"Update check failed: {result.Message}";
+                        updateStatusTxt.Text = "⚠ " + result.Message;
                         updateStatusTxt.Foreground = AppBrush("AppDangerBrush");
                     }
                     else if (result.UpdateAvailable)
                     {
-                        updateStatusTxt.Text = $"v{result.LatestVersion} is available!";
+                        updateStatusTxt.Text = $"✓ Version {result.LatestVersion} is available.";
                         updateStatusTxt.Foreground = AppBrush("AppSuccessSoftBrush");
                         ShowUpdateNotification(result);
                     }
                     else
                     {
-                        updateStatusTxt.Text = $"KeyPulse is up to date (v{Program.AppVersion}).";
+                        updateStatusTxt.Text = $"✓ You have the latest version ({Program.AppVersion}).";
                         updateStatusTxt.Foreground = AppBrush("AppSuccessSoftBrush");
                     }
                 }
                 catch (Exception ex)
                 {
-                    updateStatusTxt.Text = $"Update check error: {ex.Message}";
+                    Program.LogDebug("Update check error: " + ex);
+                    updateStatusTxt.Text = "⚠ The update check didn't finish. Try again later.";
                     updateStatusTxt.Foreground = AppBrush("AppDangerBrush");
                 }
                 finally
@@ -1123,39 +1066,38 @@ namespace KeyPulse
             var updatesBody = new StackPanel { Spacing = 6 };
             updatesBody.Children.Add(new TextBlock
             {
-                Text = $"KeyPulse v{Program.AppVersion} • Fast, keyboard-first automation & screen utility for Windows.",
+                Text = $"KeyPulse {Program.AppVersion}",
                 Classes = { "Muted" },
                 FontSize = 11.5
             });
             updatesBody.Children.Add(autoUpdateCheck);
             updatesBody.Children.Add(channelPanel);
             updatesBody.Children.Add(updateBtnRow);
-            RegisterSettingCard(4, "About & Software Updates",
-                "Application version information, background update check toggles, update channel selection (Stable vs Beta), and manual update checks.",
+            RegisterSettingCard(2, "Updates",
+                "KeyPulse can look for new versions by itself and let you know. Updates are never installed without you saying yes. 'Stable' gets fully tested versions; 'Beta' gets new features earlier but may have rough edges.",
                 "about version update updates release check github channel stable beta preview upgrade",
-                updatesBody);
+                updatesBody, order: 10);
 
+            // ---- Backup & updates: Backup ------------------------------------------------------------
             var backupBtn = new Button
             {
-                Content = "Backup Settings...",
+                Content = "Export backup…",
                 Classes = { "Primary" },
                 MinWidth = 180,
                 HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center,
-                TabIndex = 41,
                 IsTabStop = true
             };
-            ToolTip.SetTip(backupBtn, "Export all shortcuts, preferences, window layouts, desktop icon profiles, and brightness presets to a single file (with optional AES-GCM password encryption).");
+            ToolTip.SetTip(backupBtn, "Save everything to one file, optionally password-protected.");
 
             var restoreBtn = new Button
             {
-                Content = "Import Settings...",
+                Content = "Import backup…",
                 Classes = { "Secondary" },
                 MinWidth = 180,
                 HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center,
-                TabIndex = 42,
                 IsTabStop = true
             };
-            ToolTip.SetTip(restoreBtn, "Restore your shortcuts, preferences, desktop layouts, and brightness presets from a previously saved KeyPulse backup file.");
+            ToolTip.SetTip(restoreBtn, "Replace your setup with one from a backup file. Your current setup is kept as a copy first.");
 
             var backupBtnRow = new WrapPanel
             {
@@ -1174,7 +1116,6 @@ namespace KeyPulse
                 Margin = new Avalonia.Thickness(10, 0, 0, 6),
                 IsVisible = false,
                 Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand),
-                TabIndex = 43,
                 IsTabStop = true
             };
             string lastExportedFile = string.Empty;
@@ -1197,16 +1138,21 @@ namespace KeyPulse
             var backupBody = new StackPanel { Spacing = 6 };
             backupBody.Children.Add(new TextBlock
             {
-                Text = "Export a complete snapshot of your shortcuts, preferences, desktop icon layouts, and brightness presets, or import an existing backup file.",
+                Text = "Shortcuts, settings, desktop layouts and brightness presets in one file.",
                 Classes = { "Muted" },
                 FontSize = 11.5,
                 TextWrapping = Avalonia.Media.TextWrapping.Wrap
             });
             backupBody.Children.Add(backupBtnRow);
-            RegisterSettingCard(4, "Backup & Import Settings",
-                "One-click export and import for your entire KeyPulse setup. Backups can be password-encrypted with AES-256-GCM so secret shortcut targets remain protected.",
+            RegisterSettingCard(2, "Backup",
+                "Saves your whole KeyPulse setup to one file you can keep safe or move to another PC, then bring it back with Import. You can lock the file with a password so nobody else can read it; if any shortcut uses 'Hide secret text', a password is required.",
                 "backup restore export import configuration file json encrypt password",
-                backupBody);
+                backupBody, order: 20);
+
+            // Audit #11: cards appear in their 'order' inside each tab, not in the order they were built.
+            var sortedCards = cardsStack.Children.OfType<Border>().OrderBy(c => cardOrder.TryGetValue(c, out var o) ? o : int.MaxValue).ToList();
+            cardsStack.Children.Clear();
+            foreach (var c in sortedCards) cardsStack.Children.Add(c);
 
 
             var emptySearchPanel = new Border
@@ -1222,14 +1168,14 @@ namespace KeyPulse
                     {
                         new TextBlock
                         {
-                            Text = "No settings match your search",
+                            Text = "No matching settings",
                             Classes = { "SectionTitle" },
                             FontSize = 15,
                             HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center
                         },
                         new TextBlock
                         {
-                            Text = "Try searching for startup, theme, sound, chrome, typing, brightness, desktop, backup, or admin.",
+                            Text = "Try startup, theme, sound, typing, browser, brightness, crosshair, desktop, backup or admin.",
                             Classes = { "Muted" },
                             FontSize = 12,
                             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
@@ -1238,6 +1184,45 @@ namespace KeyPulse
                     }
                 }
             };
+            // Options that live in the Brightness, Crosshair and Organizer windows (SettingsSearchIndex).
+            var otherWindowsPanel = new StackPanel { Spacing = 6, IsVisible = false };
+            cardsStack.Children.Add(otherWindowsPanel);
+            void ShowOtherWindowResults(string query)
+            {
+                otherWindowsPanel.Children.Clear();
+                var found = SettingsSearchIndex.Find(query);
+                otherWindowsPanel.IsVisible = found.Count > 0;
+                if (found.Count == 0) return;
+                otherWindowsPanel.Children.Add(new TextBlock
+                {
+                    Text = "In other KeyPulse windows (click to open)",
+                    FontWeight = Avalonia.Media.FontWeight.SemiBold,
+                    FontSize = 12.5,
+                    Margin = new Avalonia.Thickness(2, 6, 0, 0)
+                });
+                foreach (var entry in found)
+                {
+                    var target = entry.Where;
+                    var place = SettingsSearchIndex.Describe(target);
+                    var btn = new Button
+                    {
+                        Classes = { "Secondary" },
+                        HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
+                        HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Left,
+                        Content = new StackPanel
+                        {
+                            Children =
+                            {
+                                new TextBlock { Text = entry.Title },
+                                new TextBlock { Text = place, FontSize = 11, Classes = { "Muted" } }
+                            }
+                        }
+                    };
+                    Avalonia.Automation.AutomationProperties.SetName(btn, entry.Title + ", in " + place);
+                    btn.Click += (_, _) => HandOffTo(() => SettingsSearchIndex.Open(target, IsVisible ? this : null));
+                    otherWindowsPanel.Children.Add(btn);
+                }
+            }
             cardsStack.Children.Add(emptySearchPanel);
 
             var pageHeaderGrid = new Grid
@@ -1330,7 +1315,7 @@ namespace KeyPulse
             };
             var footerHint = new TextBlock
             {
-                Text = "All changes are saved automatically • Press Esc to close",
+                Text = "Changes save automatically • Esc closes",
                 Classes = { "Muted" },
                 FontSize = 11.5,
                 VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
@@ -1345,7 +1330,6 @@ namespace KeyPulse
                 MinWidth = 96,
                 HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right,
                 Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand),
-                TabIndex = 50,
                 IsTabStop = true
             };
             closeBtn.Click += (s, ev) => w.Close();
@@ -1359,31 +1343,27 @@ namespace KeyPulse
                 suppressSyncEvents = true;
                 try
                 {
-                    chk.IsChecked = _currentConfig.LaunchOnBoot;
                     soundChk.IsChecked = _currentConfig.SoundEnabled;
-                    RefreshAdminButtonState(Program.IsElevated, Program.IsAdminTaskInstalled());
 
                     RefreshBrowserStateUi();
+                    forceCustomSpeed = false;
                     SyncSpeedUiFromValue(_currentConfig.TypingDelayMs);
 
-                    for (int j = 0; j < themeSegmentButtons.Length; j++)
-                    {
-                        bool active = string.Equals(_currentConfig.Theme, themeValues[j], StringComparison.OrdinalIgnoreCase);
-                        themeSegmentButtons[j].Classes.Remove("Primary");
-                        themeSegmentButtons[j].Classes.Remove("Secondary");
-                        themeSegmentButtons[j].Classes.Add(active ? "Primary" : "Secondary");
-                    }
+                    int activeTheme = Array.FindIndex(themeValues, v => string.Equals(_currentConfig.Theme, v, StringComparison.OrdinalIgnoreCase));
+                    themeSegmentButtons[activeTheme < 0 ? 0 : activeTheme].IsChecked = true;
 
                     RefreshDesktopOrganizerSummary();
+                    SyncBrightnessUi();
 
                     autoUpdateCheck.IsChecked = _currentConfig.AutoCheckForUpdates;
                     channelCombo.SelectedIndex = string.Equals(_currentConfig.UpdateChannel, "Beta", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
-                    RefreshUpdateChannelInteractivity();
                 }
                 finally
                 {
                     suppressSyncEvents = false;
                 }
+                // Startup and admin state come from Windows, read off the UI thread (audit #8).
+                LoadStartupStateAsync(chk, startupStatus, v => suppressStartupEvent = v, (elev, wired) => { RefreshAdminButtonState(elev, wired); adminToggle.IsEnabled = true; });
             }
 
             void RefreshVisibleCards()
@@ -1416,13 +1396,16 @@ namespace KeyPulse
                         tabTexts[i].FontWeight = Avalonia.Media.FontWeight.Normal;
                         tabTexts[i].Opacity = 0.8;
                     }
+                    // Screen readers hear which tab is selected (the look alone used to say it).
+                    Avalonia.Automation.AutomationProperties.SetItemStatus(tabEars[i], isActive ? "selected" : string.Empty);
+                    Avalonia.Automation.AutomationProperties.SetName(tabEars[i], isActive ? tabNames[i] + " (selected)" : tabNames[i]);
                 }
 
                 restoreTabDefaultsBtn.IsVisible = !isSearching;
                 if (isSearching)
                 {
-                    tabPageTitle.Text = $"Search Results for \"{query}\"";
-                    tabPageDesc.Text = "Showing all settings across all categories matching your search query.";
+                    tabPageTitle.Text = $"Results for \"{query}\"";
+                    tabPageDesc.Text = "Settings from every tab that match.";
                 }
                 else
                 {
@@ -1439,7 +1422,8 @@ namespace KeyPulse
                     item.Card.IsVisible = match;
                     if (match) shown++;
                 }
-                emptySearchPanel.IsVisible = isSearching && shown == 0;
+                ShowOtherWindowResults(isSearching ? query : string.Empty);
+                emptySearchPanel.IsVisible = isSearching && shown == 0 && !otherWindowsPanel.IsVisible;
             }
 
             for (int i = 0; i < tabEars.Length; i++)
@@ -1479,19 +1463,39 @@ namespace KeyPulse
                 };
                 tabEars[i].KeyDown += (_, ke) =>
                 {
-                    if (ke.Key == Avalonia.Input.Key.Enter || ke.Key == Avalonia.Input.Key.Space)
+                    int target = capturedIndex;
+                    // Audit #13: Left / Right (and Home / End) move between tabs like a real tab strip.
+                    switch (ke.Key)
                     {
-                        Program.PlaySound("click");
-                        activeTab = capturedIndex;
-                        _currentConfig.LastActiveSettingsTab = activeTab;
-                        if (!string.IsNullOrEmpty(searchBox.Text))
-                        {
-                            searchBox.Text = string.Empty;
-                        }
-                        RefreshVisibleCards();
-                        SaveConfig();
-                        ke.Handled = true;
+                        case Avalonia.Input.Key.Enter:
+                        case Avalonia.Input.Key.Space:
+                            break;
+                        case Avalonia.Input.Key.Left:
+                            target = (capturedIndex + tabEars.Length - 1) % tabEars.Length;
+                            break;
+                        case Avalonia.Input.Key.Right:
+                            target = (capturedIndex + 1) % tabEars.Length;
+                            break;
+                        case Avalonia.Input.Key.Home:
+                            target = 0;
+                            break;
+                        case Avalonia.Input.Key.End:
+                            target = tabEars.Length - 1;
+                            break;
+                        default:
+                            return;
                     }
+                    Program.PlaySound("click");
+                    activeTab = target;
+                    _currentConfig.LastActiveSettingsTab = activeTab;
+                    if (!string.IsNullOrEmpty(searchBox.Text))
+                    {
+                        searchBox.Text = string.Empty;
+                    }
+                    RefreshVisibleCards();
+                    SaveConfig();
+                    tabEars[target].Focus(Avalonia.Input.NavigationMethod.Directional);
+                    ke.Handled = true;
                 };
             }
 
@@ -1503,42 +1507,53 @@ namespace KeyPulse
             restoreTabDefaultsBtn.Click += async (_, _) =>
             {
                 Program.PlaySound("click");
+                // Audit #5 / #16: each line says exactly what changes. "Start with Windows" and admin mode
+                // are never touched by a reset (they change Windows itself, not a KeyPulse preference).
                 var groups = new[]
                 {
-                    "General: start with Windows (on), sounds (on), browser (Windows default), typing speed (Fast)",
-                    "Appearance: theme (match Windows)",
-                    "Brightness: presets, shortcuts, screen names and Focus Mode options",
-                    "Desktop Organizer options: automatic restore and backups (off), new icon placement. Saved layouts are kept",
+                    "General: theme (match Windows), sounds (on), browser (Windows default), typing speed (Fast), tray left-click (Shortcuts). Start with Windows and admin mode are not changed",
+                    "Brightness: levels, presets, brightness keys, screen shortcuts, screen names and Focus Mode. Brightness control stays on",
+                    "Gaming crosshair: " + ScreenBrightnessService.CrosshairResetSummary,
+                    "Desktop Organizer options: automatic restore and saves (off), new icon placement. Saved layouts are kept",
                     "Updates: automatic checks (on), Stable channel"
                 };
-                var picked = await AskResetGroupsAsync(w, groups, Math.Clamp(activeTab, 0, groups.Length - 1));
+                int preselect = activeTab switch { 0 => 0, 1 => 1, _ => 4 };
+                var picked = await AskResetGroupsAsync(w, groups, preselect);
                 if (picked == null || !picked.Any(x => x)) return;
 
+                var failures = new List<string>();
                 if (picked[0])
                 {
-                    if (StartupElevationService.SetStartup(true, out _))
-                    {
-                        _currentConfig.LaunchOnBoot = true;
-                        suppressStartupEvent = true;
-                        chk.IsChecked = true;
-                        suppressStartupEvent = false;
-                        startupStatus.Text = "KeyPulse will start hidden in the tray when Windows starts.";
-                        startupStatus.Foreground = AppBrush("AppSuccessSoftBrush");
-                    }
+                    _currentConfig.Theme = "System";
+                    App.ApplyTheme(_currentConfig.Theme);
                     _currentConfig.SoundEnabled = true;
                     Program.SoundEnabled = true;
                     _currentConfig.PreferredBrowser = "System";
                     _currentConfig.UseGoogleChromeForUrls = false;
                     _currentConfig.TypingDelayMs = TypingDelayFast;
                     InputSimulator.CharacterDelayMs = TypingDelayFast;
+                    var sb = ScreenBrightnessService.LoadConfig();
+                    if (sb.TrayLeftClickOpensBrightness)
+                    {
+                        sb.TrayLeftClickOpensBrightness = false;
+                        ScreenBrightnessService.SaveConfig(sb);
+                    }
                 }
                 if (picked[1])
                 {
-                    _currentConfig.Theme = "System";
-                    App.ApplyTheme(_currentConfig.Theme);
+                    try { ScreenBrightnessService.ResetOptionsToDefaults(); }
+                    catch (Exception ex) { Program.LogDebug("Brightness reset failed: " + ex); failures.Add("Brightness"); }
                 }
-                if (picked[2]) ScreenBrightnessService.ResetToDefaults();
-                if (picked[3]) DesktopOrganizerService.ResetBehavioralDefaults(out _);
+                if (picked[2])
+                {
+                    try { ScreenBrightnessService.ResetCrosshairToDefaults(); }
+                    catch (Exception ex) { Program.LogDebug("Crosshair reset failed: " + ex); failures.Add("Gaming crosshair"); }
+                }
+                if (picked[3] && !DesktopOrganizerService.ResetBehavioralDefaults(out var doError))
+                {
+                    Program.LogDebug("Desktop Organizer reset failed: " + doError);
+                    failures.Add("Desktop Organizer (" + doError + ")");
+                }
                 if (picked[4])
                 {
                     _currentConfig.AutoCheckForUpdates = true;
@@ -1549,24 +1564,33 @@ namespace KeyPulse
 
                 SyncAllSettingsControls();
                 Program.PlaySound("click");
-                statusTxt.Text = $"✓ Reset {picked.Count(x => x)} group(s) to their defaults. Shortcuts and saved layouts were not touched.";
-                statusTxt.Foreground = AppBrush("AppSuccessSoftBrush");
+                int done = picked.Count(x => x) - failures.Count;
+                if (failures.Count == 0)
+                {
+                    statusTxt.Text = $"✓ Reset {done} group{(done == 1 ? "" : "s")} to the defaults. Shortcuts and saved layouts were not touched.";
+                    statusTxt.Foreground = AppBrush("AppSuccessSoftBrush");
+                }
+                else
+                {
+                    statusTxt.Text = $"⚠ Could not reset: {string.Join(", ", failures)}." + (done > 0 ? $" {done} other group{(done == 1 ? " was" : "s were")} reset." : string.Empty);
+                    statusTxt.Foreground = AppBrush("AppWarningBrush");
+                }
             };
 
             adminBtn.Click += (s, ev) => RelaunchWithPrivilegeChange(w, StartupElevationService.SetupAdminTaskArgument, statusTxt);
 
             async System.Threading.Tasks.Task<bool> TurnAdminOnAsync()
             {
-                var warnW = CreateAppDialog("Security Warning", 420, 260, 420, 260, WindowStartupLocation.CenterOwner, false, true);
+                var warnW = CreateAppDialog("Run as admin", 440, 260, 420, 200, WindowStartupLocation.CenterOwner, false, true);
                 var warnP = CreateDialogPanel();
-                warnP.Children.Add(new TextBlock { Text = "WARNING", Classes = { "ErrorText", "SectionTitle" }, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center });
-                warnP.Children.Add(new TextBlock { Text = "Running a hotkey tool as Administrator grants it FULL control over your PC.\n\nIf malware or an exploit were to hijack this app's input pipeline, it could theoretically wipe your hard drive or bypass your antivirus.\n\nAre you absolutely sure you want to run KeyPulse as an Administrator persistently?", TextWrapping = Avalonia.Media.TextWrapping.Wrap, Margin = new Avalonia.Thickness(0, 10, 0, 10) });
+                warnP.Children.Add(new TextBlock { Text = "Run KeyPulse as admin?", Classes = { "SectionTitle" } });
+                warnP.Children.Add(new TextBlock { Text = "Shortcuts will also work inside admin apps such as Task Manager.\n\nKeyPulse will start with full admin rights at every sign-in, so a bug or attack in it could change anything on this PC. Turn this on only if you need it.", TextWrapping = Avalonia.Media.TextWrapping.Wrap, Margin = new Avalonia.Thickness(0, 4, 0, 8) });
 
-                var btnPanel = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center, Spacing = 20 };
+                var btnPanel = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right, Spacing = 8 };
                 var accepted = false;
-                var okBtn = new Button { Content = "I Accept The Risk", Classes = { "Danger" } };
+                var okBtn = new Button { Content = "Run as admin", Classes = { "Danger" }, MinWidth = 110 };
                 okBtn.Click += (ws, wev) => { accepted = true; warnW.Close(); };
-                var cancelBtn = new Button { Content = "Cancel", Classes = { "Secondary" } };
+                var cancelBtn = new Button { Content = "Cancel", Classes = { "Secondary" }, MinWidth = 90 };
                 cancelBtn.Click += (ws, wev) => warnW.Close();
 
                 btnPanel.Children.Add(cancelBtn);
@@ -1574,7 +1598,7 @@ namespace KeyPulse
                 warnP.Children.Add(btnPanel);
                 warnW.Content = warnP;
 
-                await ShowDialogOrWindowAsync(warnW);
+                await ShowDialogOrWindowAsync(warnW, w);
                 if (accepted) RelaunchWithPrivilegeChange(w, StartupElevationService.SetupAdminTaskArgument, statusTxt);
                 return accepted;
             }
@@ -1613,7 +1637,7 @@ namespace KeyPulse
 
                     var options = new Avalonia.Platform.Storage.FilePickerSaveOptions
                     {
-                        Title = "Export Backup",
+                        Title = "Export backup",
                         DefaultExtension = "json",
                         SuggestedFileName = "KeyPulse_Backup_" + DateTime.Now.ToString("yyyy-MM-dd") + ".json",
                         FileTypeChoices = new[]
@@ -1629,7 +1653,8 @@ namespace KeyPulse
                         return;
                     }
 
-                    var choice = await AskBackupPassphraseAsync(w);
+                    // Audit #9: a shortcut marked 'Hide secret text' never leaves this PC in readable form.
+                    var choice = await AskBackupPassphraseAsync(w, requirePassword: Hotkeys.Any(h => h.IsTargetObfuscated));
                     if (choice.Cancelled)
                     {
                         statusTxt.Text = "Backup canceled.";
@@ -1638,9 +1663,9 @@ namespace KeyPulse
                     }
 
                     statusTxt.Text = choice.Passphrase == null
-                        ? "Writing backup..."
-                        : "Encrypting and writing backup...";
-                    statusTxt.Foreground = AppBrush("AppWarningBrush");
+                        ? "Writing backup…"
+                        : "Encrypting and writing backup…";
+                    statusTxt.Foreground = AppBrush("AppTextMutedBrush");
 
                     SaveConfig();
                     var payload = BuildBackupPayload();
@@ -1653,7 +1678,7 @@ namespace KeyPulse
 
                     if (!ok)
                     {
-                        statusTxt.Text = "Export failed: " + writeError;
+                        statusTxt.Text = "⚠ Export failed: " + writeError;
                         statusTxt.Foreground = AppBrush("AppDangerBrush");
                         return;
                     }
@@ -1661,10 +1686,10 @@ namespace KeyPulse
                     lastExportedFile = destination;
                     revealExportBtn.IsVisible = true;
                     statusTxt.Text = passphrase == null
-                        ? $"Backup exported to: {destination}\nVerified {payload.Shortcuts.Count} shortcut(s), plus your window sizes, "
+                        ? $"✓ Backup exported to: {destination}\nVerified {payload.Shortcuts.Count} shortcut(s), plus your window sizes, "
                           + "column widths, desktop layouts, brightness presets, and preferences. It is NOT password protected, "
                           + "so its targets are readable by anyone who opens the file — keep it somewhere you trust."
-                        : $"Backup exported to: {destination}\nVerified, encrypted and saved {payload.Shortcuts.Count} shortcut(s), plus your window "
+                        : $"✓ Backup exported to: {destination}\nVerified, encrypted and saved {payload.Shortcuts.Count} shortcut(s), plus your window "
                           + "sizes, column widths, desktop layouts, brightness presets, and preferences. Without this password "
                           + "the file cannot be restored, and KeyPulse cannot recover it for you.";
                     statusTxt.Foreground = AppBrush("AppSuccessSoftBrush");
@@ -1672,7 +1697,7 @@ namespace KeyPulse
                 catch (Exception ex)
                 {
                     Program.LogDebug("Export failed: " + ex);
-                    statusTxt.Text = "Export failed. Please check folder permissions and disk space, then try again.";
+                    statusTxt.Text = "⚠ Export failed. Choose another folder or free up disk space.";
                     statusTxt.Foreground = AppBrush("AppDangerBrush");
                 }
                 finally
@@ -1692,7 +1717,7 @@ namespace KeyPulse
 
                     var options = new Avalonia.Platform.Storage.FilePickerOpenOptions
                     {
-                        Title = "Import Backup",
+                        Title = "Import backup",
                         AllowMultiple = false,
                         FileTypeFilter = new[]
                         {
@@ -1702,19 +1727,19 @@ namespace KeyPulse
                     var files = await w.StorageProvider.OpenFilePickerAsync(options);
                     if (files == null || files.Count == 0)
                     {
-                        statusTxt.Text = "Restore canceled.";
+                        statusTxt.Text = "Import canceled.";
                         statusTxt.Foreground = AppBrush("AppTextMutedBrush");
                         return;
                     }
 
                     var sourcePath = files[0].Path.LocalPath;
-                    statusTxt.Text = "Checking the backup...";
-                    statusTxt.Foreground = AppBrush("AppWarningBrush");
+                    statusTxt.Text = "Checking the backup…";
+                    statusTxt.Foreground = AppBrush("AppTextMutedBrush");
 
                     var inspection = await System.Threading.Tasks.Task.Run(() => BackupService.Inspect(sourcePath));
                     if (!inspection.Ok)
                     {
-                        statusTxt.Text = "Restore stopped: " + inspection.Error + " Your shortcuts were not touched.";
+                        statusTxt.Text = "⚠ Import stopped: " + inspection.Error + " Your shortcuts were not touched.";
                         statusTxt.Foreground = AppBrush("AppDangerBrush");
                         return;
                     }
@@ -1728,7 +1753,7 @@ namespace KeyPulse
 
                     if (!BackupService.ValidatePayload(payload, out var importError, out var importWarnings))
                     {
-                        statusTxt.Text = "Restore stopped: " + importError + " Your shortcuts were not touched.";
+                        statusTxt.Text = "⚠ Import stopped: " + importError + " Your shortcuts were not touched.";
                         statusTxt.Foreground = AppBrush("AppDangerBrush");
                         return;
                     }
@@ -1736,13 +1761,13 @@ namespace KeyPulse
                     var restoreLayout = true;
                     if (!await ConfirmRestoreAsync(inspection, payload, files[0].Name, importWarnings, v => restoreLayout = v, w))
                     {
-                        statusTxt.Text = "Restore canceled. Your shortcuts were not touched.";
+                        statusTxt.Text = "Import canceled. Your shortcuts were not touched.";
                         statusTxt.Foreground = AppBrush("AppTextMutedBrush");
                         return;
                     }
 
-                    statusTxt.Text = "Restoring... please wait.";
-                    statusTxt.Foreground = AppBrush("AppWarningBrush");
+                    statusTxt.Text = "Importing…";
+                    statusTxt.Foreground = AppBrush("AppTextMutedBrush");
 
                     // QA #2: a restore is the user's chosen way out of the damaged-file read-only lock.
                     // Lift it only when the damaged file has already been renamed aside (no config.json
@@ -1762,7 +1787,7 @@ namespace KeyPulse
 
                     try
                     {
-                        var problems = ApplyBackupPayload(payload, restoreLayout, out var layoutNote, out needsBrightnessConsent);
+                        var problems = ApplyBackupPayload(payload, restoreLayout, out var layoutNote, out needsBrightnessConsent, out var notSaved);
                         SyncAllSettingsControls();
 
                         var imported = Hotkeys.Count;
@@ -1781,9 +1806,16 @@ namespace KeyPulse
 
                         var suffix = "\n" + string.Join("\n", notes);
 
-                        if (problems == 0)
+                        if (notSaved.Count > 0)
                         {
-                            statusTxt.Text = $"Restore complete. All {imported} shortcut(s) and preferences are set up and working." + suffix;
+                            statusTxt.Text = $"⚠ Import is not complete. Could not save: {string.Join(", ", notSaved)}. "
+                                + "Another program may be using the file, or the disk is full. Fix that and import again, or the old values come back after a restart."
+                                + suffix;
+                            statusTxt.Foreground = AppBrush("AppDangerBrush");
+                        }
+                        else if (problems == 0)
+                        {
+                            statusTxt.Text = $"✓ Import complete. All {imported} shortcut(s) and settings are working." + suffix;
                             statusTxt.Foreground = AppBrush("AppSuccessSoftBrush");
                         }
                         else
@@ -1794,7 +1826,7 @@ namespace KeyPulse
                                 .Take(6)
                                 .ToList();
 
-                            statusTxt.Text = $"Restored all {imported} shortcut(s). {problems} need attention on this PC: "
+                            statusTxt.Text = $"⚠ Imported all {imported} shortcut(s). {problems} need attention on this PC: "
                                 + string.Join(", ", names)
                                 + (problems > names.Count ? ", ..." : string.Empty)
                                 + ". Click a red row in the list to see why and what to use instead."
@@ -1822,12 +1854,14 @@ namespace KeyPulse
                                 ScreenBrightnessService.SaveConfig(previousBrightness);
                                 ScreenBrightnessService.NotifyStateChanged();
                             }
-                            statusTxt.Text = "Restore failed and your previous shortcuts were put back: " + ex.Message;
+                            Program.LogDebug("Restore failed: " + ex);
+                            statusTxt.Text = "⚠ Import failed. Your previous shortcuts and settings were put back.";
                         }
                         catch (Exception rollbackEx)
                         {
                             Program.LogCrash("Rollback after a failed restore also failed: " + rollbackEx);
-                            statusTxt.Text = "Restore failed (" + ex.Message + ") and the rollback also failed. "
+                            Program.LogDebug("Restore failed: " + ex);
+                            statusTxt.Text = "⚠ Import failed and your previous settings could not be put back. "
                                 + (rollbackPath == null
                                     ? "Close KeyPulse without saving and check %APPDATA%\\KeyPulse."
                                     : "Your previous settings are in " + rollbackPath + " - close KeyPulse and rename that file to config.json.");
@@ -1836,15 +1870,17 @@ namespace KeyPulse
                         needsBrightnessConsent = false;
                     }
 
-                    if (needsBrightnessConsent && await ScreenBrightnessService.ShowDisclaimerDialogAsync(w))
+                    if (needsBrightnessConsent)
                     {
-                        SyncAllSettingsControls();
+                        await ScreenBrightnessService.ShowDisclaimerDialogAsync(w);
                     }
+                    // Brightness controls follow the real state whether the disclaimer was accepted or not (audit #4).
+                    SyncBrightnessUi();
                 }
                 catch (Exception ex)
                 {
                     Program.LogDebug("Import failed: " + ex);
-                    statusTxt.Text = "Import failed. Please check that the selected file is a valid KeyPulse backup.";
+                    statusTxt.Text = "⚠ Import failed. Choose a backup file made by KeyPulse.";
                     statusTxt.Foreground = AppBrush("AppDangerBrush");
                 }
                 finally
@@ -1860,6 +1896,14 @@ namespace KeyPulse
             }
 
             DesktopOrganizerService.ProfilesChanged += OnOrganizerProfilesChanged;
+
+            // Audit #4: brightness / crosshair changes made anywhere else (Brightness window, tray, restore)
+            // show up here at once.
+            void OnBrightnessStateChanged()
+            {
+                Avalonia.Threading.Dispatcher.UIThread.Post(SyncBrightnessUi);
+            }
+            ScreenBrightnessService.StateChanged += OnBrightnessStateChanged;
 
             w.KeyDown += (_, ke) =>
             {
@@ -1880,6 +1924,7 @@ namespace KeyPulse
             {
                 _activeSettingsWindow = null;
                 DesktopOrganizerService.ProfilesChanged -= OnOrganizerProfilesChanged;
+                ScreenBrightnessService.StateChanged -= OnBrightnessStateChanged;
                 _currentConfig.SettingsWindowState = w.WindowState.ToString();
                 if (w.WindowState == WindowState.Normal)
                 {
@@ -1893,7 +1938,7 @@ namespace KeyPulse
             };
 
             w.Content = rootGrid;
-            w.Opened += (s, ev) => LoadStartupStateAsync(chk, startupStatus, v => suppressStartupEvent = v, (elev, wired) => RefreshAdminButtonState(elev, wired));
+            w.Opened += (s, ev) => LoadStartupStateAsync(chk, startupStatus, v => suppressStartupEvent = v, (elev, wired) => { RefreshAdminButtonState(elev, wired); adminToggle.IsEnabled = true; });
             ShowDialogOrWindow(w);
         }
 
@@ -1933,7 +1978,8 @@ namespace KeyPulse
             catch (Exception ex)
             {
                 chk.IsEnabled = true;
-                startupStatus.Text = "Windows did not answer about the startup setting: " + ex.Message;
+                Program.LogDebug("Startup state query failed: " + ex);
+                startupStatus.Text = "Couldn't read the Windows startup setting. Close and reopen Settings to try again.";
                 startupStatus.Foreground = AppBrush("AppDangerBrush");
             }
         }
@@ -1955,7 +2001,7 @@ namespace KeyPulse
             catch (Exception ex)
             {
                 Program.LogCrash("Could not save before changing privileges: " + ex);
-                statusTxt.Text = "Your settings could not be saved, so KeyPulse did not restart: " + ex.Message;
+                statusTxt.Text = "Settings couldn't be saved, so KeyPulse didn't restart. Free up disk space and try again.";
                 statusTxt.Foreground = AppBrush("AppDangerBrush");
                 return;
             }

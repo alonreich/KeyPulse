@@ -49,7 +49,7 @@ namespace KeyPulse
 
             _headerText = new TextBlock
             {
-                Text = isUninstall ? "Processing Uninstallation..." : (isUpdate ? "Applying KeyPulse Update..." : "Processing Installation..."),
+                Text = isUninstall ? "Uninstalling…" : (isUpdate ? "Updating KeyPulse…" : "Installing…"),
                 Margin = new Thickness(15, 15, 15, 5),
                 Classes = { "SectionTitle" }
             };
@@ -276,7 +276,7 @@ namespace KeyPulse
                     Spacing = 14,
                     MaxWidth = 470
                 };
-                panel.Children.Add(new TextBlock { Text = "KeyPulse Is Running As Administrator", Classes = { "SectionTitle" }, HorizontalAlignment = HorizontalAlignment.Center });
+                panel.Children.Add(new TextBlock { Text = "KeyPulse is running as admin", Classes = { "SectionTitle" }, HorizontalAlignment = HorizontalAlignment.Center });
                 panel.Children.Add(new TextBlock
                 {
                     Text = $"KeyPulse is running with Administrator rights, so this {opName} cannot close it. Restart the {opName} with Administrator rights to finish, or close KeyPulse yourself from the icon next to the clock and run it again.",
@@ -284,8 +284,8 @@ namespace KeyPulse
                     TextAlignment = TextAlignment.Center
                 });
 
-                var retry = new Button { Content = "Restart As Administrator", Classes = { "Primary" }, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center, Padding = new Thickness(10), Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand), TabIndex = 0 };
-                var skip = new Button { Content = "Continue Anyway", Classes = { "Secondary" }, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center, Padding = new Thickness(10), Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand), TabIndex = 1 };
+                var retry = new Button { Content = "Restart as admin", Classes = { "Primary" }, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center, Padding = new Thickness(10), Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand), TabIndex = 0 };
+                var skip = new Button { Content = "Continue anyway", Classes = { "Secondary" }, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center, Padding = new Thickness(10), Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand), TabIndex = 1 };
 
                 retry.Click += (s, e) => { Content = previousContent; tcs.TrySetResult(true); };
                 skip.Click += (s, e) => { Content = previousContent; tcs.TrySetResult(false); };
@@ -356,6 +356,7 @@ namespace KeyPulse
             {
                 // Theme tokens live only in the theme dictionaries, so the lookup must name the variant.
                 var app = Application.Current;
+                if (ThemeBrushes.Get(resourceKey) is IBrush live) return live;
                 if (app != null && app.TryGetResource(resourceKey, app.ActualThemeVariant, out var res) && res is IBrush brush) return brush;
                 if (app != null && app.TryGetResource("AppTextPrimaryBrush", app.ActualThemeVariant, out var fb) && fb is IBrush fallback) return fallback;
             }
@@ -989,7 +990,7 @@ namespace KeyPulse
                         Dispatcher.UIThread.Post(() =>
                         {
                             var panel = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Spacing = 14, MaxWidth = 490 };
-                            panel.Children.Add(new TextBlock { Text = isDowngrade ? "Downgrade Warning Detected" : "Existing Installation Detected", Classes = { "SectionTitle" }, HorizontalAlignment = HorizontalAlignment.Center });
+                            panel.Children.Add(new TextBlock { Text = isDowngrade ? "This is an older version" : "KeyPulse is already installed", Classes = { "SectionTitle" }, HorizontalAlignment = HorizontalAlignment.Center });
 
                             if (isDowngrade)
                             {
@@ -1008,9 +1009,9 @@ namespace KeyPulse
 
                             panel.Children.Add(new TextBlock { Text = "Wiping settings deletes saved shortcuts and app preferences.", Classes = { "ErrorText" }, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center });
 
-                            var btnKeep = new Button { Content = isDowngrade ? "Proceed with Downgrade (Keep Settings)" : "Keep Settings & Upgrade", Classes = { isDowngrade ? "Danger" : "Primary" }, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center, Padding = new Thickness(10), Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand), TabIndex = 0 };
-                            var btnWipe = new Button { Content = isDowngrade ? "Wipe Settings & Install Older Version" : "Wipe Settings", Classes = { "Danger" }, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center, Padding = new Thickness(10), Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand), TabIndex = 1 };
-                            var btnCancel = new Button { Content = "Cancel Installation (Recommended)", Classes = { "Primary" }, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center, Padding = new Thickness(10), Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand), TabIndex = 2, IsVisible = isDowngrade };
+                            var btnKeep = new Button { Content = isDowngrade ? "Downgrade, keep settings" : "Upgrade, keep settings", Classes = { isDowngrade ? "Danger" : "Primary" }, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center, Padding = new Thickness(10), Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand), TabIndex = 0 };
+                            var btnWipe = new Button { Content = isDowngrade ? "Wipe settings and downgrade" : "Wipe settings", Classes = { "Danger" }, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center, Padding = new Thickness(10), Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand), TabIndex = 1 };
+                            var btnCancel = new Button { Content = "Cancel install (recommended)", Classes = { "Primary" }, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center, Padding = new Thickness(10), Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand), TabIndex = 2, IsVisible = isDowngrade };
 
                             btnKeep.Click += (s, e) => { Content = _mainGrid; tcs.TrySetResult(false); };
                             btnCancel.Click += (s, e) =>
@@ -1374,7 +1375,10 @@ namespace KeyPulse
                     {
                         FileName = Program.ExePath,
                         Arguments = "",
-                        UseShellExecute = true
+                        UseShellExecute = true,
+                        // Start in the install folder, not the setup's folder, so the running app does not
+                        // keep the folder the installer was launched from (e.g. a build output) locked.
+                        WorkingDirectory = Path.GetDirectoryName(Program.ExePath) ?? string.Empty
                     };
                     if (_preserveAdminPrivilege)
                     {
@@ -1398,9 +1402,9 @@ namespace KeyPulse
 
                 Dispatcher.UIThread.Post(() =>
                 {
-                    _headerText.Text = installWarnings.Count == 0 ? (_isUpdate ? "UPDATE SUCCESSFUL - RESTARTING..." : "INSTALLATION SUCCESSFUL") : "COMPLETED WITH WARNINGS";
+                    _headerText.Text = installWarnings.Count == 0 ? (_isUpdate ? "Update complete. Restarting…" : "Installed") : "Installed, with warnings";
                     _headerText.Foreground = installWarnings.Count == 0 ? AppBrush("AppSuccessSoftBrush") : AppBrush("AppWarningBrush");
-                    _actionButton.Content = _isUpdate ? "Restarting KeyPulse..." : "Launch KeyPulse & Close";
+                    _actionButton.Content = _isUpdate ? "Restarting KeyPulse…" : "Open KeyPulse";
                     _actionButton.IsVisible = true;
                     _actionButton.Focus();
                     _actionButton.Click += (s, ev) => LaunchAndExit();
@@ -1440,9 +1444,9 @@ namespace KeyPulse
                 Log($"\nERROR during installation: {ex.Message}");
                 Dispatcher.UIThread.Post(() =>
                 {
-                    _headerText.Text = "INSTALLATION FAILED";
+                    _headerText.Text = "Installation failed";
                     _headerText.Foreground = AppBrush("AppDangerBrush");
-                    _actionButton.Content = "Close Setup";
+                    _actionButton.Content = "Close";
                     _actionButton.IsVisible = true;
                     _actionButton.Focus();
                     _actionButton.Click += (s, ev) =>
@@ -1641,9 +1645,9 @@ namespace KeyPulse
                 
                 Dispatcher.UIThread.Post(() =>
                 {
-                    _headerText.Text = failures.Count == 0 ? "UNINSTALLATION SUCCESSFUL" : "UNINSTALLATION COMPLETED WITH WARNINGS";
+                    _headerText.Text = failures.Count == 0 ? "Uninstalled" : "Uninstalled, with warnings";
                     _headerText.Foreground = failures.Count == 0 ? AppBrush("AppSuccessSoftBrush") : AppBrush("AppWarningBrush");
-                    _actionButton.Content = "Close Setup";
+                    _actionButton.Content = "Close";
                     _actionButton.IsVisible = true;
                     _actionButton.Focus();
                     _actionButton.Click += (s, ev) =>
@@ -1658,9 +1662,9 @@ namespace KeyPulse
                 Log($"\nERROR during uninstallation: {ex.Message}");
                 Dispatcher.UIThread.Post(() =>
                 {
-                    _headerText.Text = "UNINSTALLATION FAILED";
+                    _headerText.Text = "Uninstall failed";
                     _headerText.Foreground = AppBrush("AppDangerBrush");
-                    _actionButton.Content = "Close Setup";
+                    _actionButton.Content = "Close";
                     _actionButton.IsVisible = true;
                     _actionButton.Focus();
                     _actionButton.Click += (s, ev) =>

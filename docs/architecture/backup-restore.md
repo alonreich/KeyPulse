@@ -11,7 +11,7 @@ is, proved it is undamaged, and been read end to end.** Nothing is touched befor
   CreatedByVersion, Encryption, KDF parameters, `PayloadSha256`) wrapping a base64 `BackupPayload`.
   The envelope stays readable on purpose so the file can identify itself, be dated, and be recognised
   as encrypted BEFORE anyone is asked for a passphrase.
-- **Encryption at rest (optional, offered on every export)**: AES-256-GCM, key from
+- **Encryption at rest (offered on every export; REQUIRED while any shortcut has `IsTargetObfuscated` - `AskBackupPassphraseAsync(owner, requirePassword: true)` hides "Save without a password", so a hidden secret never leaves the PC in readable form)**: AES-256-GCM, key from
   PBKDF2-SHA256 with a random 16-byte salt and 300,000 iterations, 12-byte nonce, 16-byte tag,
   AAD `"KeyPulseBackup.v2"`. The iteration count is read from the file, so `Inspect` refuses any value above `BackupService.MaxKdfIterations` (10,000,000) as damaged before the unlock dialog runs PBKDF2, and `Open` re-checks it. Both the derivation and the write run on a background thread. There is
   no recovery path for a forgotten passphrase and the UI says so.
@@ -24,7 +24,7 @@ is, proved it is undamaged, and been read end to end.** Nothing is touched befor
   the complete Desktop Organizer configuration and profiles (`BackupPayload.DesktopOrganizer`),
   the complete Screen Brightness configuration, hardware bindings, lock states, and presets (`BackupPayload.ScreenBrightness`),
   the browser/sound/theme/typing-speed/sort preferences, `HasSeenTrayHint`, and the full window
-  layout - main, Settings and Setup geometry plus all four column widths.
+  layout - main, Settings, Setup, Organizer and Brightness window geometry (with the maximized state and the Brightness tab) plus all four column widths.
 - **What deliberately does NOT travel**: `AppConfig.LaunchOnBoot`. Whether KeyPulse starts with
   Windows is a property of the machine (a registry value or a scheduled task), and silently turning
   it on because a backup from another PC had it on would be an unpleasant surprise. Restore says so.
@@ -44,9 +44,11 @@ is, proved it is undamaged, and been read end to end.** Nothing is touched befor
   `Inspect` recognises those and imports DPAPI/plain targets (flagging retired `ENC:` targets as unreadable). The guard that
   keeps this from reopening the old data-loss hole is a `JsonDocument` shape check: a `"Hotkeys"`
   array must be PRESENT IN THE FILE. A deserializer's default empty list is never good enough.
+- **Import reports what was not saved**: `ApplyBackupPayload(..., out notSaved)` checks every store (`DesktopOrganizerService.SaveConfig`, `ScreenBrightnessService.SaveConfigNow`, `ConfigStore.Flush`). Settings shows "Import is not complete" with the failed parts and never "Import complete" for them.
 - **Rollback**: `ConfigStore.SaveAllRollbackCopies("before-restore")` writes timestamped rollback copies of all active stores (`config.json`, `desktop_organizer.json`, and `screen_brightness.json`) before a restore replaces them. Any exception during import restores all snapshots; if the rollback itself fails, the message reports the backup paths to recover by hand.
 
 ## Directives
 
 - **NEVER accept a restore file lacking the `KeyPulseBackup` header** (or, for a legacy file, a real `"Hotkeys"` array present in the json), and never restore without confirming first and writing a rollback copy.
 - **NEVER parse a backup payload before its checksum has been verified.**
+- **Settings tab in a backup**: `BackupPayload.SettingsTabLayout` (3 = current 3-tab Settings) tells `ApplyPreferences` how to read `LastActiveSettingsTab`; backups without it (0) used the old 5 tabs and are mapped with `MapLegacySettingsTab`.

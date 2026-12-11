@@ -86,7 +86,11 @@ namespace KeyPulse
         public static int LastRegisterError { get; private set; }
 
 
-        public static Action<int, bool, bool, bool, bool>? OnRawKey;
+        /// <summary>
+        /// Raised (hotkey thread) instead of running the action when one of KeyPulse's own registered shortcuts is
+        /// pressed while a shortcut box is recording. Arguments: modifiers, virtual key.
+        /// </summary>
+        public static event Action<uint, uint>? HotkeyPressedDuringCapture;
 
         public static void EnableCaptureHook()
         {
@@ -162,7 +166,15 @@ namespace KeyPulse
                     if (msg.message == WM_HOTKEY)
                     {
                         int id = msg.wParam.ToInt32();
-                        if (_actions.TryGetValue(id, out var action))
+                        if (IsCaptureMode)
+                        {
+                            // A registered shortcut never reaches the focused box as a key press, so hand it over here
+                            // (and do not run it: the user is choosing a key, not using it).
+                            long keys = msg.lParam.ToInt64();
+                            uint mods = (uint)(keys & 0xF), vk = (uint)((keys >> 16) & 0xFFFF);
+                            try { HotkeyPressedDuringCapture?.Invoke(mods, vk); } catch { }
+                        }
+                        else if (_actions.TryGetValue(id, out var action))
                         {
                             ThreadPool.QueueUserWorkItem(_ =>
                             {
@@ -432,6 +444,20 @@ namespace KeyPulse
         }
         private static Dictionary<int, (uint modifiers, uint vk)> _activeCombos = new();
 
+        /// <summary>What each registered KeyPulse shortcut is for, readable from any thread.</summary>
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, (uint Modifiers, uint Vk, string Owner)> _owners = new();
+
+        /// <summary>The KeyPulse shortcut that holds this combination right now, or null when KeyPulse does not own it.</summary>
+        public static string? DescribeOwnerInKeyPulse(string combo)
+        {
+            if (!ParseCombo(combo, out uint modifiers, out uint vk)) return null;
+            foreach (var o in _owners.Values)
+            {
+                if (o.Modifiers == modifiers && o.Vk == vk) return o.Owner;
+            }
+            return null;
+        }
+
         /// <summary>
         /// Releases every hotkey. Used at shutdown only. Do NOT call this to apply an edit: ISSUE_5
         /// was exactly that - every add, edit, toggle and 30-second retry unregistered the user's
@@ -447,6 +473,7 @@ namespace KeyPulse
                 }
                 _actions.Clear();
                 _activeCombos.Clear();
+                _owners.Clear();
             });
         }
 
@@ -461,6 +488,7 @@ namespace KeyPulse
                 UnregisterHotKey(_hWnd, hotkeyId);
                 _actions.Remove(hotkeyId);
                 _activeCombos.Remove(hotkeyId);
+                _owners.TryRemove(hotkeyId, out _);
             });
         }
 
@@ -767,7 +795,7 @@ namespace KeyPulse
         /// Takes out one hotkey and returns the id that owns it, so the caller can release exactly
         /// that one later without disturbing any other shortcut. ISSUE_5.
         /// </summary>
-        public static bool Register(string combo, Action action, out int hotkeyId)
+        public static bool Register(string combo, Action action, out int hotkeyId, string owner = "another KeyPulse shortcut")
         {
             hotkeyId = 0;
             if (!ParseCombo(combo, out uint modifiers, out uint vk)) return false;
@@ -782,6 +810,7 @@ namespace KeyPulse
                 {
                     _actions[id] = action;
                     _activeCombos[id] = (modifiers, vk);
+                    _owners[id] = (modifiers, vk, owner);
                     assignedId = id;
                     success = true;
                 }
@@ -796,6 +825,7 @@ namespace KeyPulse
                     UnregisterHotKey(_hWnd, id);
                     _actions.Remove(id);
                     _activeCombos.Remove(id);
+                    _owners.TryRemove(id, out _);
                 }
             });
 

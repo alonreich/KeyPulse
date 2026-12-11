@@ -129,7 +129,7 @@ namespace KeyPulse.Tests
             Assert.AreEqual("Brightness Preset", fresh.Profiles[0].Name);
             Assert.AreEqual(100, fresh.Profiles[0].Targets[0].Brightness);
             Assert.AreEqual(0, fresh.Profiles[0].Targets[0].Contrast);
-            Assert.AreEqual("Ctrl+Alt+=, Ctrl+Alt+NumPadAdd", fresh.StepUpHotkey);
+            Assert.AreEqual("", fresh.StepUpHotkey, "A key the user removed stays removed.");
             Assert.AreEqual(1, fresh.DirectHotkeys.Count);
             Assert.IsFalse(string.IsNullOrWhiteSpace(fresh.DirectHotkeys[0].Id));
             Assert.AreEqual(100, fresh.DirectHotkeys[0].Brightness);

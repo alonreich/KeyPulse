@@ -23,7 +23,7 @@
                     <SolidColorBrush x:Key="AppTextMutedBrush" Color="#b6c2d0" />
                     <SolidColorBrush x:Key="AppInputBrush" Color="#111827" />
                     <SolidColorBrush x:Key="AppHoverBrush" Color="#27364d" />
-                    <SolidColorBrush x:Key="AppSelectedBrush" Color="#1d4ed833" />
+                    <SolidColorBrush x:Key="AppSelectedBrush" Color="#1d4ed855" />
                     <!-- ISSUE_13: the "more content this way" fades follow the theme. Subtle elevation glow instead of black-on-black smudge. -->
                     <Color x:Key="ScrollFadeEdgeColor">#401d4ed8</Color>
                     <SolidColorBrush x:Key="ScrollFadeArrowBrush" Color="#A060a5fa" />
@@ -359,6 +359,14 @@
         <Style Selector="ListBoxItem:selected">
             <Setter Property="Background" Value="{DynamicResource AppSelectedBrush}" />
         </Style>
+        <!-- UX audit #4: focusable Borders (sort headers, help badges, Settings tabs) draw a visible
+             keyboard focus ring. Inset, so neighbouring cells never cover it; #3B82F6 is 3:1+ on
+             both the dark and the light panels. BoxShadow is used because these Borders set their
+             BorderBrush in code, which a style could not override. -->
+        <Style Selector="Border.FocusRing:focus-visible">
+            <Setter Property="BoxShadow" Value="inset 0 0 0 2 #3B82F6" />
+        </Style>
+
         <Style Selector="ListBoxItem:focus-visible">
             <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
             <Setter Property="BorderThickness" Value="1" />
@@ -407,7 +415,7 @@
                         <NativeMenuItemSeparator />
                         <NativeMenuItem Header="Desktop Organizer" Click="DesktopOrganizer_Clicked" />
                         <NativeMenuItemSeparator />
-                        <NativeMenuItem Header="Custom Shortcut Keys" Click="OpenKeybinds_Clicked" />
+                        <NativeMenuItem Header="Shortcuts" Click="OpenKeybinds_Clicked" />
                         <NativeMenuItem Header="Settings" Click="OpenSettings_Clicked" />
                         <NativeMenuItemSeparator />
                         <NativeMenuItem Header="Exit KeyPulse" Click="Exit_Clicked" />

@@ -43,6 +43,7 @@ namespace KeyPulse
                 OnPropertyChanged(nameof(StatusButtonForeground));
                 OnPropertyChanged(nameof(ToggleLabel));
                 OnPropertyChanged(nameof(ToggleTooltip));
+                OnPropertyChanged(nameof(ToggleAccessibleName));
             }
         }
 
@@ -75,6 +76,8 @@ namespace KeyPulse
                 _displayName = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(ActionTitle));
+                OnPropertyChanged(nameof(ToggleAccessibleName));
+                OnPropertyChanged(nameof(RunAccessibleName));
             }
         }
 
@@ -179,6 +182,9 @@ namespace KeyPulse
                 _action = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(ActionDisplay));
+                OnPropertyChanged(nameof(ActionTitle));
+                OnPropertyChanged(nameof(ToggleAccessibleName));
+                OnPropertyChanged(nameof(RunAccessibleName));
             }
         }
 
@@ -493,6 +499,13 @@ namespace KeyPulse
         [JsonIgnore]
         public string ToggleLabel => IsEnabled ? "On" : "Off";
 
+        /// <summary>UX audit #3: screen readers hear WHICH shortcut a row button acts on.</summary>
+        [JsonIgnore]
+        public string ToggleAccessibleName => $"{ActionTitle} enabled";
+
+        [JsonIgnore]
+        public string RunAccessibleName => $"Run {ActionTitle}";
+
         /// <summary>ISSUE_6: what the separate on/off control explains.</summary>
         [JsonIgnore]
         public string ToggleTooltip => IsEnabled
@@ -511,6 +524,7 @@ namespace KeyPulse
             try
             {
                 var app = Application.Current;
+                if (ThemeBrushes.Get(resourceKey) is IBrush live) return live;
                 if (app != null && app.TryGetResource(resourceKey, app.ActualThemeVariant, out var value) && value is IBrush brush) return brush;
                 if (app != null && app.TryGetResource("AppTextPrimaryBrush", app.ActualThemeVariant, out var fallbackValue) && fallbackValue is IBrush fallback) return fallback;
             }
@@ -559,11 +573,15 @@ namespace KeyPulse
         public double DesktopOrganizerWindowY { get; set; } = double.NaN;
         public double DesktopOrganizerWindowWidth { get; set; } = 820;
         public double DesktopOrganizerWindowHeight { get; set; } = 640;
+        public string DesktopOrganizerWindowState { get; set; } = "Normal";
 
         public double ScreenBrightnessWindowX { get; set; } = double.NaN;
         public double ScreenBrightnessWindowY { get; set; } = double.NaN;
         public double ScreenBrightnessWindowWidth { get; set; } = 880;
         public double ScreenBrightnessWindowHeight { get; set; } = 740;
+        public string ScreenBrightnessWindowState { get; set; } = "Normal";
+        /// <summary>Brightness settings tab that was open last (0 = Screens).</summary>
+        public int ScreenBrightnessWindowTab { get; set; }
 
         public bool UseGoogleChromeForUrls { get; set; } = false;
         public string PreferredBrowser { get; set; } = "System";
@@ -676,11 +694,14 @@ namespace KeyPulse
         public double DesktopOrganizerWindowY { get; set; } = double.NaN;
         public double DesktopOrganizerWindowWidth { get; set; }
         public double DesktopOrganizerWindowHeight { get; set; }
+        public string DesktopOrganizerWindowState { get; set; } = string.Empty;
 
         public double ScreenBrightnessWindowX { get; set; } = double.NaN;
         public double ScreenBrightnessWindowY { get; set; } = double.NaN;
         public double ScreenBrightnessWindowWidth { get; set; }
         public double ScreenBrightnessWindowHeight { get; set; }
+        public string ScreenBrightnessWindowState { get; set; } = string.Empty;
+        public int ScreenBrightnessWindowTab { get; set; }
 
         public double ShortcutStatusColumnWidth { get; set; }
         public double ShortcutKeyColumnWidth { get; set; }
@@ -702,6 +723,8 @@ namespace KeyPulse
         public bool ShortcutSortDescending { get; set; }
         public bool HasSeenTrayHint { get; set; }
         public int LastActiveSettingsTab { get; set; }
+        /// <summary>Which Settings tab layout <see cref="LastActiveSettingsTab"/> refers to; 0 = the old 5-tab layout.</summary>
+        public int SettingsTabLayout { get; set; }
         public bool AutoCheckForUpdates { get; set; } = true;
         public string UpdateChannel { get; set; } = "Stable";
         public string SkippedUpdateVersion { get; set; } = string.Empty;
@@ -842,6 +865,7 @@ namespace KeyPulse
 
     public class ScreenBrightnessConfig
     {
+        /// <summary>Below 2 = written before an empty Brighter / Darker key meant "no key" (see NormalizeConfig).</summary>
         public int SchemaVersion { get; set; } = 1;
         public bool Enabled { get; set; } = false;
         public bool DisclaimerAccepted { get; set; } = false;
@@ -856,22 +880,53 @@ namespace KeyPulse
         public int StepDelta { get; set; } = 5;
         public bool LockMonitorDifferential { get; set; } = true;
         /// <summary>
-        /// Left-click on the tray icon opens the Brightness slider instead of Custom Shortcut Keys (which
+        /// Left-click on the tray icon opens the Brightness slider instead of Shortcuts (which
         /// then stays in the right-click menu). Only honoured while the feature is active.
         /// </summary>
         public bool TrayLeftClickOpensBrightness { get; set; } = false;
-        /// <summary>Gaming Mode: on-screen crosshair (tray > Gaming Mode). Only shown while the feature is active.</summary>
+        /// <summary>Gaming Mode: on-screen crosshair (tray > Gaming Mode). Independent of brightness control.</summary>
         public bool CrosshairEnabled { get; set; } = false;
         /// <summary>One of <see cref="CrosshairStyle"/> by name; unknown values fall back to the default style.</summary>
         public string CrosshairStyle { get; set; } = GamingCrosshair.DefaultStyle.ToString();
+        /// <summary>Before the percent sliders: size by name. Only read while <see cref="CrosshairSizePercent"/> is 0.</summary>
+        public string CrosshairSize { get; set; } = GamingCrosshair.DefaultSize.ToString();
         /// <summary>Core colour as #RRGGBB.</summary>
         public string CrosshairColor { get; set; } = GamingCrosshair.DefaultColor;
+        /// <summary>Two-tone presets: edge colour as #RRGGBB between the core and the black frame; empty = plain black frame.</summary>
+        public string CrosshairEdgeColor { get; set; } = string.Empty;
+        /// <summary>Before the percent sliders: dot step 1-10. Only read while <see cref="CrosshairDotPercent"/> is 0.</summary>
+        public int CrosshairDotSize { get; set; } = 5;
         /// <summary>Pick the core colour that stands out against the screen centre (reads a small area of the screen).</summary>
         public bool CrosshairAutoContrast { get; set; } = false;
         /// <summary>Show the crosshair only while one of <see cref="CrosshairGames"/> is the foreground window.</summary>
         public bool CrosshairOnlyInGames { get; set; } = false;
         /// <summary>Game program file names (for example FortniteClient-Win64-Shipping.exe).</summary>
         public List<string> CrosshairGames { get; set; } = new();
+        /// <summary>Before the percent sliders: thickness step 1-5. Only read while <see cref="CrosshairThicknessPercent"/> is 0.</summary>
+        public int CrosshairThickness { get; set; } = 3;
+        /// <summary>Before the percent sliders: gap step 1-5. Only read while <see cref="CrosshairGapPercent"/> is 0.</summary>
+        public int CrosshairGap { get; set; } = 3;
+        /// <summary>Overall size 1-100 %; 0 = never set, use <see cref="CrosshairSize"/>.</summary>
+        public int CrosshairSizePercent { get; set; }
+        /// <summary>Centre-dot size 1-100 %; 0 = never set, use <see cref="CrosshairDotSize"/>.</summary>
+        public int CrosshairDotPercent { get; set; }
+        /// <summary>Line thickness 1-100 %; 0 = never set, use <see cref="CrosshairThickness"/>.</summary>
+        public int CrosshairThicknessPercent { get; set; }
+        /// <summary>Gap between the centre and the lines 1-100 %; 0 = never set, use <see cref="CrosshairGap"/>.</summary>
+        public int CrosshairGapPercent { get; set; }
+        /// <summary>Draw the black outline around every shape.</summary>
+        public bool CrosshairOutline { get; set; } = true;
+        /// <summary>Opacity in percent, 10-100.</summary>
+        public int CrosshairOpacity { get; set; } = 100;
+        /// <summary>"Screen" = centre of the main (primary) screen; "Game" = centre of the game window, but only while it sits fully on the main screen.</summary>
+        public string CrosshairPosition { get; set; } = GamingCrosshair.PositionScreen;
+        public double CrosshairWindowX { get; set; } = double.NaN;
+        public double CrosshairWindowY { get; set; } = double.NaN;
+        public double CrosshairWindowWidth { get; set; } = double.NaN;
+        public double CrosshairWindowHeight { get; set; } = double.NaN;
+        public string CrosshairWindowState { get; set; } = "Normal";
+        /// <summary>Crosshair settings tab that was open last (0 = Shape and size).</summary>
+        public int CrosshairWindowTab { get; set; }
         /// <summary>Focus Mode key; defaults for existing configs too (empty = no key).</summary>
         public string FocusModeHotkey { get; set; } = ScreenBrightnessService.DefaultFocusModeHotkey;
         public string FocusModeName { get; set; } = ScreenBrightnessService.DefaultFocusModeName;

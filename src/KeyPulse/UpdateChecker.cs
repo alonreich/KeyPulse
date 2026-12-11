@@ -174,7 +174,7 @@ namespace KeyPulse
                     return new UpdateCheckResult
                     {
                         Succeeded = false,
-                        Message = $"GitHub answered {(int)response.StatusCode} ({response.ReasonPhrase})."
+                        Message = $"GitHub is not answering right now ({(int)response.StatusCode}). Try again later."
                     };
                 }
 
@@ -249,12 +249,12 @@ namespace KeyPulse
             catch (HttpRequestException ex)
             {
                 Program.LogDebug("Update check network error: " + ex.Message);
-                return new UpdateCheckResult { Succeeded = false, Message = "Unable to connect to GitHub. Please check your internet connection." };
+                return new UpdateCheckResult { Succeeded = false, Message = "Couldn't reach GitHub. Check your internet connection and try again." };
             }
             catch (Exception ex)
             {
-                Program.LogDebug("Update check failed: " + ex.Message);
-                return new UpdateCheckResult { Succeeded = false, Message = ex.Message };
+                Program.LogDebug("Update check failed: " + ex);
+                return new UpdateCheckResult { Succeeded = false, Message = "The update check didn't finish. Try again later." };
             }
         }
 

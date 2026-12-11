@@ -8,7 +8,7 @@ namespace KeyPulse.Tests
     /// <summary>
     /// Settings > Brightness: "Left-click the tray icon to open the Brightness slider". Honoured only
     /// while brightness control is on; survives save / reload; the right-click menu item that opens the
-    /// shortcuts window is called "Custom Shortcut Keys".
+    /// shortcuts window is called "Shortcuts".
     /// </summary>
     [TestClass]
     [DoNotParallelize]
@@ -78,7 +78,7 @@ namespace KeyPulse.Tests
             Choose(true);
             ScreenBrightnessService.ForceActiveForTesting = false;
             Assert.IsFalse(ScreenBrightnessService.ShouldTrayLeftClickOpenBrightness(),
-                "With brightness control off (or the disclaimer not accepted) the left-click must open Custom Shortcut Keys.");
+                "With brightness control off (or the disclaimer not accepted) the left-click must open Shortcuts.");
         }
 
         [TestMethod]
@@ -86,11 +86,11 @@ namespace KeyPulse.Tests
         {
             var xaml = Source("App.axaml");
             StringAssert.Contains(xaml, "Clicked=\"TrayIcon_LeftClicked\"");
-            StringAssert.Contains(xaml, "Header=\"Custom Shortcut Keys\"");
+            StringAssert.Contains(xaml, "Header=\"Shortcuts\"");
             Assert.IsFalse(xaml.Contains("Open KeyPulse", StringComparison.Ordinal), "The tray menu must no longer say 'Open KeyPulse'.");
 
             var app = Source("App.axaml.cs");
-            StringAssert.Contains(app, "new NativeMenuItem(\"Custom Shortcut Keys\")");
+            StringAssert.Contains(app, "new NativeMenuItem(\"Shortcuts\")");
             StringAssert.Contains(app, "ScreenBrightnessService.ShouldTrayLeftClickOpenBrightness()");
         }
     }

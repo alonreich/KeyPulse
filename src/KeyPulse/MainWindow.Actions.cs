@@ -31,7 +31,8 @@ namespace KeyPulse
             }
             catch (Exception ex)
             {
-                error = "Invalid program target: " + ex.Message;
+                Program.LogDebug("Program target could not be resolved: " + ex);
+                error = "That program path isn't valid. Use Browse to pick the program.";
                 return false;
             }
         }
