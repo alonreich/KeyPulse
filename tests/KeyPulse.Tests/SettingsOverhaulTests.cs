@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -49,12 +49,10 @@ namespace KeyPulse.Tests
             return File.ReadAllText(Path.Combine(dir!.FullName, "src", "KeyPulse", file)).Replace("\r\n", "\n");
         }
 
-        // ---- Recording media keys ------------------------------------------------------------------------
 
         [TestMethod]
         public void MediaKey_StaysWhenHeldModifiersKeepRepeating()
         {
-            // Razer and others: Play/Pause comes from a second keyboard device, so the held Ctrl / Alt keep repeating after it.
             var s = new ShortcutCaptureSession();
             Assert.AreEqual("Ctrl+", s.KeyDown(VkLCtrl, 0).Text);
             Assert.AreEqual("Ctrl+Alt+", s.KeyDown(VkLAlt, Ctrl).Text);
@@ -88,7 +86,6 @@ namespace KeyPulse.Tests
             Assert.AreEqual(ShortcutCaptureKind.Revert, s.KeyUp(VkLCtrl, 0).Kind, "\"Ctrl+\" is never left behind as a shortcut.");
         }
 
-        // ---- Brightness keys -----------------------------------------------------------------------------
 
         [TestMethod]
         public void BrightnessKeys_RefuseKeysNeededForTyping()
@@ -130,7 +127,6 @@ namespace KeyPulse.Tests
             Assert.AreEqual(ScreenBrightnessService.CurrentSchemaVersion, old.SchemaVersion);
         }
 
-        // ---- Settings file safety --------------------------------------------------------------------------
 
         private static string LastGoodCopy => Path.Combine(ConfigStore.ConfigDirectory, Path.GetFileName(
             Directory.GetFiles(ConfigStore.ConfigDirectory, "screen_brightness*").First(f => f != ScreenBrightnessService.ConfigFilePath && !f.Contains("damaged"))));
@@ -223,7 +219,6 @@ namespace KeyPulse.Tests
             StringAssert.Contains(Source("App.axaml.cs"), "ScreenBrightnessService.FlushConfigToDisk()");
         }
 
-        // ---- Crosshair -------------------------------------------------------------------------------------
 
         [TestMethod]
         public void ToHue_IsTheInverseOfFromHue()
@@ -257,7 +252,6 @@ namespace KeyPulse.Tests
             StringAssert.Contains(Source("MainWindow.Settings.cs"), "ScreenBrightnessService.CrosshairResetSummary");
         }
 
-        // ---- Windows, dialogs, search ------------------------------------------------------------------------
 
         [TestMethod]
         public void EveryAppConfigOption_SurvivesCloneAndWindowPlacesAreBackedUp()

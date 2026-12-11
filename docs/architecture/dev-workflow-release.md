@@ -16,7 +16,7 @@
 
 ## Release prerequisites (`build.cmd` stops with RELEASE BLOCKED without them)
 - **MSVC linker**: Visual Studio 2022 (or Build Tools) with "Desktop development with C++". NativeAOT compiles C# to native code but links the exe with `link.exe` and the Windows SDK libraries; no C++ code is involved. `Cli.EnsureMsvcToolchain` finds the install with `vswhere` and loads `VsDevCmd.bat` itself (`Cli.CaptureCmd`).
-- **Leak scanner `ai-sanitize.exe`**: looked up in `SANITIZE_EXE`, `developer_tools\Sanitize\`, `Compiled\`, then `..\Sanitization\Compiled\` next to the repository folder (`LeakScan.FindScanner`). Every non-low finding blocks; accept a confirmed false alarm in `build\sanitize-allowlist.txt`.
+- **Leak scanner `ai-sanitize.exe`**: looked up in `SANITIZE_EXE`, `developer_tools\Sanitize\`, `Compiled\`, then `..\Sanitization\Compiled\` next to the repository folder (`LeakScan.FindScanner`). Every non-low finding blocks; accept a confirmed false alarm in `build\sanitize-allowlist.txt` (one rule per line, `category=...;path=...;value=...`, `*` allowed; write the value with a `*` so the list itself is not flagged).
 - **Git and GitHub state**: on `main` with a clean working tree; `main` identical to `origin/main` (push first); green CI on that exact commit (`Release.RequireGreenCi`); the tag `vyyyy.MM.dd.HHmm` unused; `gh` authenticated.
 - **Signing key**: the pinned release certificate with its private key in `Cert:\CurrentUser\My` (or `LocalMachine\My`). `ssl-certificate\Create-SelfSignedCert.ps1` / `Install-Certificate.ps1` default to `..\Projects_Sensitive_Data\KeyPulse\ssl-certificate\` next to the repository folder (override: `KEYPULSE_SENSITIVE_DIR`); an optional `.pfx` backup password comes only from `KEYPULSE_CERT_PASSWORD` or a prompt, never from a file.
 
@@ -38,6 +38,7 @@
 
 ## Developer utilities (`developer_tools\`)
 - `developer_tools\scratch\`: transient preview icons, mockups and test artifacts, keeping the repo root clean.
+- `developer_tools\Find_and_Remove_Comments.py`: asks, then removes `//` and `/* */` comments and surplus empty lines from every `.cs` file outside `developer_tools`. `///` summaries, strings and lines containing a URL or drive path are kept. Tests and sentinels must therefore never rely on `//` comment text: use a name, a string or a `///` line.
 - `developer_tools\Pull_Code_files.py`: packs the repository into <= 10 files (architecture manifest with invariants and sentinels, file locator, capped code bundles with SHA-256 placeholders for binaries) in `%USERPROFILE%\Downloads\keypulse` for cloud AI models.
 - `developer_tools\Redundant_Code_Finder.py`: fuzzy duplicate detector writing `developer_tools/redundant_code_report.html` (humans) and `developer_tools/redundant_code_report.jsonl` (AI agents).
 - `developer_tools\Manual_UnInstall.bat`: standalone wiper for running `KeyPulse.exe` instances, `KeyPulse_AdminTask`, HKCU `Uninstall`/`Run` keys, shortcuts, `%LOCALAPPDATA%\Programs\KeyPulse`, `%APPDATA%\KeyPulse` and `%LOCALAPPDATA%\KeyPulse_DEV`.

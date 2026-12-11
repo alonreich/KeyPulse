@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.TestTools.UnitTesting;
+﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
 using KeyPulse;
 
 namespace KeyPulse.Tests
@@ -44,14 +44,14 @@ namespace KeyPulse.Tests
         }
 
         [DataTestMethod]
-        [DataRow(0x80000000u, true)]  // INTERNAL
-        [DataRow(11u, true)]          // DISPLAYPORT_EMBEDDED (eDP)
-        [DataRow(13u, true)]          // UDI_EMBEDDED
-        [DataRow(5u, false)]          // HDMI
-        [DataRow(10u, false)]         // DISPLAYPORT_EXTERNAL
-        [DataRow(4u, false)]          // DVI
-        [DataRow(0u, false)]          // HD15 (VGA)
-        [DataRow(0xFFFFFFFFu, false)] // OTHER
+        [DataRow(0x80000000u, true)]
+        [DataRow(11u, true)]
+        [DataRow(13u, true)]
+        [DataRow(5u, false)]
+        [DataRow(10u, false)]
+        [DataRow(4u, false)]
+        [DataRow(0u, false)]
+        [DataRow(0xFFFFFFFFu, false)]
         public void OnlyBuiltInConnectorsCountAsLaptopPanels(uint outputTechnology, bool expected)
         {
             Assert.AreEqual(expected, ScreenBrightnessService.IsInternalOutputTechnology(outputTechnology));

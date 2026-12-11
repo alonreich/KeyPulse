@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -143,7 +143,6 @@ namespace KeyPulse
                 Margin = new Avalonia.Thickness(0, 12, 0, 0)
             };
             var cancel = new Button { Content = "Cancel", Classes = { "Secondary" }, MinWidth = 90, IsCancel = true };
-            // Audit #9: no "without a password" way out while a hidden secret would be written in readable form.
             var skip = new Button { Content = "Save without a password", Classes = { "Secondary" }, MinWidth = 180, IsVisible = !requirePassword };
             var protect = new Button { Content = "Encrypt", Classes = { "Primary" }, MinWidth = 100, IsDefault = true };
             buttons.Children.Add(cancel);
@@ -581,7 +580,6 @@ namespace KeyPulse
                 _currentConfig.ScreenBrightnessWindowY = sbOnScreen ? layout.ScreenBrightnessWindowY : double.NaN;
             }
 
-            // Empty = the backup is from before these were remembered.
             if (!string.IsNullOrWhiteSpace(layout.DesktopOrganizerWindowState)) _currentConfig.DesktopOrganizerWindowState = layout.DesktopOrganizerWindowState;
             if (!string.IsNullOrWhiteSpace(layout.ScreenBrightnessWindowState))
             {

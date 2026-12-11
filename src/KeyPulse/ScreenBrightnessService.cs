@@ -165,7 +165,6 @@ namespace KeyPulse
         /// </summary>
         private static ScreenBrightnessConfig GetLiveConfigLocked()
         {
-            // A busy file (see LoadConfigFromDiskLocked) is tried again every few seconds.
             if (_cachedConfig != null && !(_configReadOnly && Environment.TickCount64 >= _nextReadRetryTick))
             {
                 return _cachedConfig;
@@ -232,8 +231,6 @@ namespace KeyPulse
                 if (inc.VirtualContrast == b.VirtualContrast) inc.VirtualContrast = l.VirtualContrast;
                 if (string.Equals(inc.HardwareId, b.HardwareId, StringComparison.Ordinal)) inc.HardwareId = l.HardwareId;
                 if (string.Equals(inc.ModelName, b.ModelName, StringComparison.Ordinal)) inc.ModelName = l.ModelName;
-                // Card order and the ⇄ links are changed by SwapDisplayPositions on the live config; a stale
-                // snapshot saved afterwards must not put the old order back.
                 if (inc.DisplayPosition == b.DisplayPosition) inc.DisplayPosition = l.DisplayPosition;
                 if (inc.IsLinkedToNext == b.IsLinkedToNext) inc.IsLinkedToNext = l.IsLinkedToNext;
             }
@@ -549,8 +546,6 @@ namespace KeyPulse
 
         private static void NormalizeConfig(ScreenBrightnessConfig cfg)
         {
-            // Only settings files from before schema 2 get the Brighter / Darker keys filled in. Doing it on every
-            // save brought back a key the user had just removed: since schema 2 an empty key means "no key".
             if (cfg.SchemaVersion < CurrentSchemaVersion)
             {
                 if (string.IsNullOrWhiteSpace(cfg.StepUpHotkey) || string.Equals(cfg.StepUpHotkey, "Ctrl+Alt+NumPadAdd", StringComparison.OrdinalIgnoreCase))
@@ -1088,8 +1083,6 @@ namespace KeyPulse
                     }
                 }
 
-                // 0 is a valid physical monitor handle: dxva2 numbers handles from 0, so it is what a process gets
-                // when no other app (e.g. Twinkle Tray) holds one. Success of GetPhysicalMonitorsFromHMONITOR is the only check.
                 IntPtr hPhys = pms[0].hPhysicalMonitor;
 
                 string desc = pms[0].szPhysicalMonitorDescription?.Trim() ?? string.Empty;
@@ -1177,8 +1170,6 @@ namespace KeyPulse
                 try
                 {
                     Thread.Sleep(400);
-                    // Audit #51: the physical monitor sessions from before sleep were kept, so the wake
-                    // probe below found a cached session and never touched the bus. Drop them first.
                     InvalidateAllSessions(2000);
                     var cfg = LoadConfig();
                     var bound = BindMonitorsToSlots(cfg);
@@ -1194,14 +1185,6 @@ namespace KeyPulse
 
         #region Post-Wake DDC/CI Readiness (audit #51)
 
-        // After sleep, or after a monitor turns back on, its scaler needs a few seconds before it answers
-        // DDC/CI. Every brightness change in that gap failed its read-before-write, so NOTHING was sent and
-        // the change was simply lost; the user had to press the key again and again until one landed.
-        // Inside a short window after the wake event, a change that failed WITHOUT sending any command is
-        // parked. Once that monitor answers a plain brightness READ, the newest value is delivered once
-        // through the normal write path (read-before-write, skip-unchanged, one set + one VCP fallback).
-        // A command the monitor actually received and refused is never retried, so the
-        // "failed writes are not auto-retried" rule still holds.
 
         internal const int WakeRecoveryWindowMs = 20000;
         internal const int WakeProbeIntervalMs = 1000;
@@ -1264,9 +1247,8 @@ namespace KeyPulse
                     bool first = true;
                     foreach (var slot in SlotsAwaitingBusReady.Keys.OrderBy(k => k).ToList())
                     {
-                        if (!bound.TryGetValue(slot, out var hMonitor)) continue; // not enumerated yet; keep waiting
+                        if (!bound.TryGetValue(slot, out var hMonitor)) continue;
 
-                        // Sequential, one display at a time, with the inter-display settle (guard rails 1 + 2).
                         if (!first) await Task.Delay(30).ConfigureAwait(false);
                         first = false;
 
@@ -1341,7 +1323,6 @@ namespace KeyPulse
 
                 try
                 {
-                    // 0 is a valid physical handle (see GetOrCreateSession); never skip it.
                     var reading = await ReadDdcFeatureAsync(physicalMonitors[0].hPhysicalMonitor, DdcFeature.Brightness).ConfigureAwait(false);
                     return reading.Ok;
                 }
@@ -1567,9 +1548,6 @@ namespace KeyPulse
                             slotCfg.LastContrast = res.Contrast;
                             updated = true;
                         }
-                        // The monitor reported a level its virtual (master) level no longer matches, e.g.
-                        // after sleep or sign-in: re-anchor, or the next master move starts from the old
-                        // value and can land in a dead zone where nothing visibly changes.
                         if (Math.Clamp(slotCfg.VirtualBrightness, 0, 100) != slotCfg.LastBrightness)
                         {
                             slotCfg.VirtualBrightness = slotCfg.LastBrightness;
@@ -2642,8 +2620,6 @@ namespace KeyPulse
             {
                 var cfg = GetLiveConfigLocked();
                 CollapseLinkedFocusLocked(cfg);
-                // A stale or fully-saturated virtual level makes the press land inside a dead zone
-                // (every screen clamps to the level it already has), so nothing visibly happens.
                 NormalizeVirtualBaselinesLocked(cfg, connectedSlots);
                 foreach (var slot in connectedSlots)
                 {
@@ -2823,7 +2799,6 @@ namespace KeyPulse
 
         public static List<int> GetLinkedSlotGroup(ScreenBrightnessConfig cfg, int slotIndex)
         {
-            // "Linked to next" means "linked to the card on my right", so walk the cards in display order.
             var connected = OrderByDisplayPosition(cfg, GetConnectedSlotIndices(cfg));
             if (!connected.Contains(slotIndex))
             {
@@ -3183,7 +3158,6 @@ namespace KeyPulse
                 var busWriter = DdcBusWriteOverrideForTesting;
                 if (busWriter != null)
                 {
-                    // A fake bus cannot say what it sent; count it as sent so tests never defer.
                     if (attempt != null) attempt.CommandSent = true;
                     return busWriter(hMonitor, brightnessPercent, contrastPercent, writeBrightness, writeContrast);
                 }
@@ -3229,7 +3203,6 @@ namespace KeyPulse
 
                 for (int i = 0; i < count; i++)
                 {
-                    // 0 is a valid handle (see GetOrCreateSession); never skip it.
                     IntPtr hPhysical = physicalMonitors[i].hPhysicalMonitor;
 
                     bool wroteB = false;
@@ -3838,7 +3811,6 @@ namespace KeyPulse
             try { await ConfirmDialog.ShowAsync(dialog, owner); }
             finally { _disclaimerWindow = null; }
 
-            // The question is only asked while the feature is off, so "Not now" has nothing to undo.
             if (!accepted) return false;
             var cfg = LoadConfig();
             cfg.DisclaimerAccepted = true;

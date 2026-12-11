@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -75,10 +75,6 @@ namespace KeyPulse
                 _activeSettingsWindow.Focus();
                 return;
             }
-            // Settings opens ON TOP of the main window when that is showing (owned + modal, so closing it
-            // returns focus there). The old code hid the main window first, which made Settings unowned and
-            // left the app with no window at all once Settings closed. From the tray (main window hidden)
-            // Settings opens on its own.
 
             double settingsW = _currentConfig.SettingsWindowWidth;
             double settingsH = _currentConfig.SettingsWindowHeight;
@@ -98,7 +94,6 @@ namespace KeyPulse
                 }
             }
 
-            // Esc is handled below (first Esc clears the search, the next one closes).
             var w = CreateAppDialog("Settings", settingsW, settingsH, 580, 500, WindowStartupLocation.CenterOwner, handleEscape: false);
             _activeSettingsWindow = w;
             w.Closed += (_, _) => { _activeSettingsWindow = null; };
@@ -187,7 +182,6 @@ namespace KeyPulse
             Grid.SetRow(headerGrid, 0);
             rootGrid.Children.Add(headerGrid);
 
-            // Audit #10: three tabs instead of five (Appearance had one setting, Desktop Organizer none).
             string[] tabNames = { "General", "Features", "Backup & updates" };
             string[] tabDescriptions = {
                 "How KeyPulse starts, looks and behaves.",
@@ -230,7 +224,6 @@ namespace KeyPulse
                     Child = text
                 };
                 Avalonia.Automation.AutomationProperties.SetName(ear, tabNames[i]);
-                // Audit #13: announced as a tab ("General, tab, 1 of 3"); selection is set in RefreshVisibleCards.
                 Avalonia.Automation.AutomationProperties.SetControlTypeOverride(ear, Avalonia.Automation.Peers.AutomationControlType.TabItem);
                 Avalonia.Automation.AutomationProperties.SetPositionInSet(ear, i + 1);
                 Avalonia.Automation.AutomationProperties.SetSizeOfSet(ear, tabNames.Length);
@@ -255,7 +248,6 @@ namespace KeyPulse
             var settingCards = new List<(Border Card, int TabCategory, string Keywords)>();
             var cardOrder = new Dictionary<Border, int>();
 
-            // Audit #11: 'order' decides the top-to-bottom position inside a tab (most used first, advanced last).
             Border RegisterSettingCard(int tabCategory, string title, string tooltip, string keywords, Control bodyContent, bool isDangerZone = false, int order = 50)
             {
                 var card = new Border
@@ -294,7 +286,6 @@ namespace KeyPulse
                 return card;
             }
 
-            // ---- General: Start with Windows -----------------------------------------------------------
             var chk = new CheckBox
             {
                 Content = "Start with Windows",
@@ -347,13 +338,8 @@ namespace KeyPulse
                 "startup boot launch windows login sign in automatic tray",
                 startupBody, order: 10);
 
-            // ---- General: Admin mode (advanced, last) ----------------------------------------------------
-            // Audit #8: never ask Task Scheduler on the UI thread. The switch starts from "elevated right now"
-            // and is disabled until LoadStartupStateAsync (on Opened) fills in the real admin-task state.
             bool isElevated = Program.IsElevated;
 
-            // One switch: On = KeyPulse runs as admin (logon task installed). The extra button only appears when the
-            // task is on but this session is not elevated yet.
             var adminToggle = new ToggleSwitch
             {
                 OnContent = "On",
@@ -421,7 +407,6 @@ namespace KeyPulse
                 "admin administrator privilege elevate uac runas rights advanced",
                 adminBody, order: 90);
 
-            // ---- General: Sound ----------------------------------------------------------------------
             var soundChk = new CheckBox
             {
                 Content = "Sound effects",
@@ -443,7 +428,6 @@ namespace KeyPulse
                 "sound audio effects mute click chime volume",
                 soundBody, order: 60);
 
-            // ---- General: Typing speed (audit #12: one choice, custom stepper only when asked for) ------
             int[] speedPresetValues = { TypingDelayFast, TypingDelayNormal, TypingDelayCompatible };
             string[] speedPresetNames = { "Fast (recommended)", "Normal", "Safe (slow apps, remote desktop)" };
             var speedRadios = new RadioButton[speedPresetValues.Length];
@@ -535,7 +519,7 @@ namespace KeyPulse
                 int clamped = NormalizeTypingDelay(newDelay);
                 _currentConfig.TypingDelayMs = clamped;
                 InputSimulator.CharacterDelayMs = clamped;
-                speedErrorText.IsVisible = false; // audit #19: a valid value clears the old error
+                speedErrorText.IsVisible = false;
                 suppressSyncEvents = true;
                 try
                 {
@@ -623,7 +607,6 @@ namespace KeyPulse
                 "typing speed delay milliseconds ms fast normal safe compatible custom console remote rdp",
                 speedBody, order: 40);
 
-            // ---- General: Browser --------------------------------------------------------------------
             var browserPanel = new StackPanel { Spacing = 6 };
             var browserCombo = new ComboBox
             {
@@ -689,8 +672,6 @@ namespace KeyPulse
                 if (suppressSyncEvents) return;
                 int idx = Math.Clamp(browserCombo.SelectedIndex, 0, browserKeys.Length - 1);
                 _currentConfig.PreferredBrowser = browserKeys[idx];
-                // Audit #20: PreferredBrowser is the one source of truth; the old Chrome-only flag is only
-                // read as a fallback for very old configs, so it is cleared instead of kept in step.
                 _currentConfig.UseGoogleChromeForUrls = false;
                 suppressSyncEvents = true;
                 try { RefreshBrowserStateUi(); } finally { suppressSyncEvents = false; }
@@ -705,13 +686,11 @@ namespace KeyPulse
                 "browser google chrome url web link website edge firefox brave default",
                 browserPanel, order: 30);
 
-            // ---- General: Theme ----------------------------------------------------------------------
             var themeSegmentedPanel = new StackPanel
             {
                 Orientation = Avalonia.Layout.Orientation.Horizontal,
                 Spacing = 16
             };
-            // UX audit #5: radio buttons, so the chosen theme is exposed as "selected" to screen readers.
             string[] themeOptions = { "Match Windows", "Light", "Dark" };
             string[] themeValues = { "System", "Light", "Dark" };
             var themeSegmentButtons = new RadioButton[themeOptions.Length];
@@ -743,7 +722,6 @@ namespace KeyPulse
                 "appearance theme dark light mode color colour windows",
                 themeSegmentedPanel, order: 20);
 
-            // ---- Features: Brightness ----------------------------------------------------------------
             var sbCfg = ScreenBrightnessService.LoadConfig();
             const string SbOnText = "On: you can change monitor brightness from KeyPulse.";
             const string SbOffText = "Off: KeyPulse doesn't talk to your monitors at all.";
@@ -771,7 +749,6 @@ namespace KeyPulse
                 IsVisible = sbCfg.IsFeatureActive
             };
 
-            // Tray left-click (audit #10: shown in General, next to the other "how KeyPulse behaves" options).
             var trayLeftClickChk = new CheckBox
             {
                 Content = "Left-click on the tray icon opens the Brightness slider",
@@ -789,8 +766,6 @@ namespace KeyPulse
             Border? crosshairCard = null;
             TextBlock? crosshairSummary = null;
 
-            // Audit #1 / #4: the brightness controls always show the real state, whoever changed it
-            // (this checkbox, the Brightness window, a restore, a reset or the tray).
             void SyncBrightnessUi()
             {
                 var cur = ScreenBrightnessService.LoadConfig();
@@ -843,8 +818,6 @@ namespace KeyPulse
                 SyncBrightnessUi();
             };
 
-            // Audit #7: hand over to the other window. Settings closes first, so the window it opens is
-            // never owned by (and closed together with) Settings.
             void HandOffTo(Action open)
             {
                 Program.PlaySound("click");
@@ -890,7 +863,6 @@ namespace KeyPulse
                 "tray icon left click notification area brightness slider shortcuts",
                 trayBody, order: 70);
 
-            // ---- Features: Gaming crosshair ----------------------------------------------------------
             crosshairSummary = new TextBlock { Classes = { "Muted" }, FontSize = 11.5, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
             var openCrosshairBtn = new Button
             {
@@ -912,7 +884,6 @@ namespace KeyPulse
                 crosshairBody, order: 20);
             SyncBrightnessUi();
 
-            // ---- Features: Desktop Organizer ---------------------------------------------------------
             var doSummaryText = new TextBlock
             {
                 Classes = { "Muted" },
@@ -951,7 +922,6 @@ namespace KeyPulse
                 "desktop icon organizer layout restore snapshot monitor grid",
                 doBody, order: 30);
 
-            // ---- Backup & updates: Updates -----------------------------------------------------------
             var autoUpdateCheck = new CheckBox
             {
                 Content = "Check for updates automatically",
@@ -990,7 +960,6 @@ namespace KeyPulse
             };
             channelPanel.Children.Add(channelCombo);
 
-            // Audit #3: the channel is never greyed out - "Check now" uses it even with automatic checks off.
             autoUpdateCheck.IsCheckedChanged += (_, _) =>
             {
                 if (suppressSyncEvents) return;
@@ -1078,7 +1047,6 @@ namespace KeyPulse
                 "about version update updates release check github channel stable beta preview upgrade",
                 updatesBody, order: 10);
 
-            // ---- Backup & updates: Backup ------------------------------------------------------------
             var backupBtn = new Button
             {
                 Content = "Export backup…",
@@ -1149,7 +1117,6 @@ namespace KeyPulse
                 "backup restore export import configuration file json encrypt password",
                 backupBody, order: 20);
 
-            // Audit #11: cards appear in their 'order' inside each tab, not in the order they were built.
             var sortedCards = cardsStack.Children.OfType<Border>().OrderBy(c => cardOrder.TryGetValue(c, out var o) ? o : int.MaxValue).ToList();
             cardsStack.Children.Clear();
             foreach (var c in sortedCards) cardsStack.Children.Add(c);
@@ -1184,7 +1151,6 @@ namespace KeyPulse
                     }
                 }
             };
-            // Options that live in the Brightness, Crosshair and Organizer windows (SettingsSearchIndex).
             var otherWindowsPanel = new StackPanel { Spacing = 6, IsVisible = false };
             cardsStack.Children.Add(otherWindowsPanel);
             void ShowOtherWindowResults(string query)
@@ -1362,7 +1328,6 @@ namespace KeyPulse
                 {
                     suppressSyncEvents = false;
                 }
-                // Startup and admin state come from Windows, read off the UI thread (audit #8).
                 LoadStartupStateAsync(chk, startupStatus, v => suppressStartupEvent = v, (elev, wired) => { RefreshAdminButtonState(elev, wired); adminToggle.IsEnabled = true; });
             }
 
@@ -1396,7 +1361,6 @@ namespace KeyPulse
                         tabTexts[i].FontWeight = Avalonia.Media.FontWeight.Normal;
                         tabTexts[i].Opacity = 0.8;
                     }
-                    // Screen readers hear which tab is selected (the look alone used to say it).
                     Avalonia.Automation.AutomationProperties.SetItemStatus(tabEars[i], isActive ? "selected" : string.Empty);
                     Avalonia.Automation.AutomationProperties.SetName(tabEars[i], isActive ? tabNames[i] + " (selected)" : tabNames[i]);
                 }
@@ -1464,7 +1428,6 @@ namespace KeyPulse
                 tabEars[i].KeyDown += (_, ke) =>
                 {
                     int target = capturedIndex;
-                    // Audit #13: Left / Right (and Home / End) move between tabs like a real tab strip.
                     switch (ke.Key)
                     {
                         case Avalonia.Input.Key.Enter:
@@ -1502,13 +1465,9 @@ namespace KeyPulse
             searchBox.TextChanged += (_, _) => RefreshVisibleCards();
             RefreshVisibleCards();
 
-            // U8: one "Reset…" dialog that says exactly what will be reset (it replaced "Restore Tab
-            // Defaults" and the separate "Restore All Default Settings" card).
             restoreTabDefaultsBtn.Click += async (_, _) =>
             {
                 Program.PlaySound("click");
-                // Audit #5 / #16: each line says exactly what changes. "Start with Windows" and admin mode
-                // are never touched by a reset (they change Windows itself, not a KeyPulse preference).
                 var groups = new[]
                 {
                     "General: theme (match Windows), sounds (on), browser (Windows default), typing speed (Fast), tray left-click (Shortcuts). Start with Windows and admin mode are not changed",
@@ -1653,7 +1612,6 @@ namespace KeyPulse
                         return;
                     }
 
-                    // Audit #9: a shortcut marked 'Hide secret text' never leaves this PC in readable form.
                     var choice = await AskBackupPassphraseAsync(w, requirePassword: Hotkeys.Any(h => h.IsTargetObfuscated));
                     if (choice.Cancelled)
                     {
@@ -1769,9 +1727,6 @@ namespace KeyPulse
                     statusTxt.Text = "Importing…";
                     statusTxt.Foreground = AppBrush("AppTextMutedBrush");
 
-                    // QA #2: a restore is the user's chosen way out of the damaged-file read-only lock.
-                    // Lift it only when the damaged file has already been renamed aside (no config.json
-                    // to overwrite); an unreadable file that is still in place stays protected.
                     var wasReadOnly = _currentConfig.IsReadOnlySession;
                     if (_currentConfig.IsReadOnlySession && !System.IO.File.Exists(ConfigStore.ConfigPath))
                     {
@@ -1874,7 +1829,6 @@ namespace KeyPulse
                     {
                         await ScreenBrightnessService.ShowDisclaimerDialogAsync(w);
                     }
-                    // Brightness controls follow the real state whether the disclaimer was accepted or not (audit #4).
                     SyncBrightnessUi();
                 }
                 catch (Exception ex)
@@ -1897,8 +1851,6 @@ namespace KeyPulse
 
             DesktopOrganizerService.ProfilesChanged += OnOrganizerProfilesChanged;
 
-            // Audit #4: brightness / crosshair changes made anywhere else (Brightness window, tray, restore)
-            // show up here at once.
             void OnBrightnessStateChanged()
             {
                 Avalonia.Threading.Dispatcher.UIThread.Post(SyncBrightnessUi);

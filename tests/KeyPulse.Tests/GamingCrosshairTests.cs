@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -48,7 +48,6 @@ namespace KeyPulse.Tests
 
         private static CrosshairStyle[] AllStyles => Enum.GetValues<CrosshairStyle>();
 
-        // ---- Defaults -----------------------------------------------------------------------------------
 
         [TestMethod]
         public void Defaults_CrosshairOff_StyleDiagonalX_AutoContrastOff()
@@ -71,7 +70,6 @@ namespace KeyPulse.Tests
             Assert.AreEqual(0xFFFF2BD6u, GamingCrosshair.ParseColor("#ff2bd6"));
         }
 
-        // ---- Rendering ----------------------------------------------------------------------------------
 
         private static readonly CrosshairStyle[] StraightStyles =
             { CrosshairStyle.ClassicCross, CrosshairStyle.CrossDot, CrosshairStyle.BracketsDot };
@@ -123,7 +121,6 @@ namespace KeyPulse.Tests
                     for (int y = 0; y < bmp.Size; y++)
                         for (int x = 0; x < bmp.Size; x++)
                         {
-                            // The round dot and its outline are soft on purpose; everything further out are straight lines.
                             if (style != CrosshairStyle.ClassicCross && Math.Max(Math.Abs(x + 0.5 - c), Math.Abs(y + 0.5 - c)) < 1.6 * unit + 1) continue;
                             uint p = bmp[x, y];
                             Assert.IsTrue(p == 0 || p == Black || p == Green, $"{style}@{unit}: straight lines must have no blurred pixels, found {p:X8}.");
@@ -142,7 +139,6 @@ namespace KeyPulse.Tests
                 Assert.IsTrue(soft > 20, $"{style}: edges must be anti-aliased (partly transparent pixels), found {soft}.");
             }
 
-            // A diagonal arm is one continuous line: every pixel on its centre line is fully the core colour.
             var x = GamingCrosshair.Render(CrosshairStyle.DiagonalXDot, Green, 3.0);
             int c = x.Size / 2;
             for (int k = 9; k <= 15; k++)
@@ -160,7 +156,6 @@ namespace KeyPulse.Tests
         {
             foreach (var style in StylesWithDot)
             {
-                // 8K, so the shape is easy to measure; widest gap keeps the lines away.
                 var bmp = GamingCrosshair.Render(style, new CrosshairColors(Green), 12.0, 100, 60, 100, true, 100);
                 int c = bmp.Size / 2, straight = 0, diagonal = 0;
                 while (bmp[c + straight, c] == Green) straight++;
@@ -189,7 +184,6 @@ namespace KeyPulse.Tests
                     foreach (int thickness in new[] { 1, 40, 60 })
                     {
                         double unit = GamingCrosshair.UnitFor(height, 67);
-                        // Widest gap: nothing but the dot within 3 units of the centre.
                         double Dot(int p) => Ink(GamingCrosshair.Render(style, new CrosshairColors(Green), unit, p, thickness, 100, true, 100), (x, y) => Math.Max(Math.Abs(x), Math.Abs(y)) < 3 * unit);
                         for (int p = 10; p <= 100; p += 10)
                             Assert.IsTrue(Dot(p) > Dot(Math.Max(1, p - 10)) + 0.01, $"{style} {height} thickness {thickness}: dot {p}% looks like {p - 10}%.");
@@ -232,7 +226,6 @@ namespace KeyPulse.Tests
             Assert.AreEqual(12.0, GamingCrosshair.UnitFor(4320, GamingCrosshair.DefaultSizePercent), 1e-9);
             Assert.AreEqual(3.0, GamingCrosshair.UnitFor(0, GamingCrosshair.DefaultSizePercent), 1e-9, "unknown height counts as 1080");
 
-            // Same share of the screen: a 4K crosshair is twice as wide as a 1080p one.
             var hd = GamingCrosshair.Render(CrosshairStyle.ClassicCross, Green, GamingCrosshair.UnitFor(1080, GamingCrosshair.DefaultSizePercent));
             var uhd = GamingCrosshair.Render(CrosshairStyle.ClassicCross, Green, GamingCrosshair.UnitFor(2160, GamingCrosshair.DefaultSizePercent));
             Assert.AreEqual(2 * ArmReach(hd), ArmReach(uhd), 1, "4K arm must be twice the 1080p arm.");
@@ -258,7 +251,6 @@ namespace KeyPulse.Tests
             Assert.IsFalse(overlay.Contains("GetDpiForMonitor", StringComparison.Ordinal), "Windows display scaling must not change the crosshair size.");
         }
 
-        // ---- Automatic contrast -------------------------------------------------------------------------
 
         private static readonly CrosshairMask Mask =
             GamingCrosshair.BuildMask(CrosshairStyle.DiagonalXDot, 3.0, false, GamingCrosshair.DefaultDotSize, GamingCrosshair.DefaultThickness, GamingCrosshair.DefaultGap, true);
@@ -291,7 +283,6 @@ namespace KeyPulse.Tests
         [TestMethod]
         public void AutoColour_HeadsForTheMostContrastingColour_OnAnyBackground()
         {
-            // Enemy or not: walls, sky, grass and snow count the same.
             foreach (uint bg in new[] { 0xFF4C8C3Au, 0xFF6FB7F0u, 0xFFF4F6F8u, 0xFF101418u, 0xFF808080u, 0xFF8B5A2Bu, 0xFFC02020u, 0xFF2050C0u, 0xFFE8D020u, 0xFF7A3FB0u, 0xFFD0A080u })
             {
                 foreach (uint shown in new[] { Green, White, 0xFFFF2BD6u })
@@ -308,8 +299,6 @@ namespace KeyPulse.Tests
         [TestMethod]
         public void AutoColour_ReactsToWhatIsInTheMiddle_NotToTheScenery()
         {
-            // A 24 px wide red enemy on grass at 1080p; the old rule (most common colour of a 144 px square,
-            // middle ignored) kept seeing only the grass until the enemy was about 86 px wide.
             var enemy = Look((x, _) => Math.Abs(x) < 12 ? 0xFFC02020u : 0xFF4C8C3Au);
             var picked = Settle(Picker(0xFFFF3030), enemy);
             Assert.IsTrue(CrosshairContrast.Score(picked.Core, 0xFFC02020) > 0.5, $"{picked.Core:X8} blends into the red enemy.");
@@ -318,7 +307,6 @@ namespace KeyPulse.Tests
         [TestMethod]
         public void AutoColour_NeverReactsToTheCrosshairItself()
         {
-            // The screen copy contains the crosshair, so its own pixels must not count.
             var a = Settle(Picker(), Look((_, _) => 0xFF101418u, crosshair: Green));
             var b = Settle(Picker(), Look((_, _) => 0xFF101418u, crosshair: 0xFFFF0000u));
             Assert.AreEqual(a, b);
@@ -415,7 +403,7 @@ namespace KeyPulse.Tests
             {
                 var mask = GamingCrosshair.BuildMask(CrosshairStyle.CircleDot, 4.0, colors.HasEdge, 30, 60, 56, true);
                 var px = new uint[mask.Size * mask.Size];
-                Array.Fill(px, 0xFFFFFFFFu); // leftovers of the previous frame must be overwritten
+                Array.Fill(px, 0xFFFFFFFFu);
                 mask.Compose(colors, 70, px);
                 CollectionAssert.AreEqual(GamingCrosshair.Render(CrosshairStyle.CircleDot, colors, 4.0, 30, 60, 56, true, 70).Pixels, px);
             }
@@ -432,7 +420,6 @@ namespace KeyPulse.Tests
             Assert.IsFalse(Source("CrosshairColorSampler.cs").Contains("SetWindowDisplayAffinity", StringComparison.Ordinal));
         }
 
-        // ---- Games and visibility -----------------------------------------------------------------------
 
         [TestMethod]
         public void ListedGame_MatchesByFileName_CaseInsensitive()
@@ -462,7 +449,6 @@ namespace KeyPulse.Tests
             Assert.IsTrue(GamingCrosshair.ShouldShow(true, true, onlyInGames: true, listedGameInFront: true));
         }
 
-        // ---- Settings -----------------------------------------------------------------------------------
 
         [TestMethod]
         public void Settings_PersistAndSurviveAReload()
@@ -525,7 +511,6 @@ namespace KeyPulse.Tests
             Assert.IsFalse(Source("CrosshairSettingsWindow.cs").Contains("ScreenBrightnessWindow.OpenWindow"));
         }
 
-        // ---- Two-tone presets and dot size ---------------------------------------------------------------
 
         private const uint Magenta = 0xFFFF2BD6;
         private const uint White = 0xFFFFFFFF;
@@ -533,7 +518,6 @@ namespace KeyPulse.Tests
         [TestMethod]
         public void TwoTone_FramesTheDotWithEdgeColourThenBlack()
         {
-            // 8K, so the dot is big enough to read its rings along one line from the centre.
             var bmp = GamingCrosshair.Render(CrosshairStyle.Dot, new CrosshairColors(Magenta, White), 12.0);
             int c = bmp.Size / 2;
             var rings = Enumerable.Range(c, bmp.Size - c).Select(x => bmp[x, c]).Where(p => p == Magenta || p == White || p == Black || p == 0).ToList();
@@ -615,7 +599,6 @@ namespace KeyPulse.Tests
             Assert.AreNotEqual(Green, smallest[c + 1, c], "Smaller dot.");
             Assert.IsTrue(((smallest[c, c] >> 8) & 0xFF) > 200, "A small dot still has a coloured centre.");
             Assert.AreNotEqual(medium[c + 2, c + 2], largest[c + 2, c + 2], "Largest dot is bigger.");
-            // The cross arms (7 px or more from the centre) are identical.
             for (int y = 0; y < medium.Size; y++)
                 for (int x = 0; x < medium.Size; x++)
                     if (Math.Max(Math.Abs(x - c), Math.Abs(y - c)) >= 7)
@@ -684,7 +667,6 @@ namespace KeyPulse.Tests
         [TestMethod]
         public void SettingsFromBeforeThePercentSliders_KeepTheirLook()
         {
-            // An older settings file or backup only has the steps.
             File.WriteAllText(ScreenBrightnessService.ConfigFilePath,
                 "{\"CrosshairSize\":\"Large\",\"CrosshairDotSize\":1,\"CrosshairThickness\":1,\"CrosshairGap\":5,\"CrosshairOpacity\":45}");
             ScreenBrightnessService.InvalidateConfigCache();
@@ -695,7 +677,6 @@ namespace KeyPulse.Tests
             Assert.AreEqual(100, s.Gap);
             Assert.AreEqual(45, s.Opacity);
 
-            // Moving one slider leaves the others alone, and 1 % is not mistaken for the old step 1.
             ScreenBrightnessService.SetCrosshairThickness(1);
             ScreenBrightnessService.InvalidateConfigCache();
             s = ScreenBrightnessService.GetCrosshairSettings();
@@ -707,7 +688,6 @@ namespace KeyPulse.Tests
             Assert.AreEqual((GamingCrosshair.DefaultSizePercent, GamingCrosshair.DefaultDotSize, GamingCrosshair.DefaultThickness, GamingCrosshair.DefaultGap), (s.Size, s.DotSize, s.Thickness, s.Gap));
         }
 
-        // ---- Preview on the gaming screen ----------------------------------------------------------------
 
         [TestMethod]
         public void Preview_IsSolidFor5Seconds_ThenFades_AndIsGoneAt7()
@@ -768,7 +748,6 @@ namespace KeyPulse.Tests
             Assert.AreEqual((920, 120), Place(400, 120, w: 1000), "Too wide for either side: as far right as possible.");
         }
 
-        // ---- Tray gate ----------------------------------------------------------------------------------
 
         [TestMethod]
         public void GamingModeMenu_IsAlwaysThereAndShort()
@@ -777,7 +756,7 @@ namespace KeyPulse.Tests
             int add = app.IndexOf("trayIcon.Menu.Items.Add(BuildGamingModeMenu());", StringComparison.Ordinal);
             int organizer = app.IndexOf("new NativeMenuItem(\"Desktop Organizer\")", StringComparison.Ordinal);
             Assert.IsTrue(add > 0 && add < organizer);
-            StringAssert.Matches(app[..add], new System.Text.RegularExpressions.Regex(@"\n            \}\s+// The crosshair does not need brightness control[^\n]*\n\s*$"),
+            StringAssert.Matches(app[..add], new System.Text.RegularExpressions.Regex(@"\n            \}\s+(//[^\n]*\n\s*)*$"),
                 "The menu must not be inside the brightness-only block.");
             StringAssert.Contains(app, "new NativeMenuItem(\"Gaming Mode\")");
             var menu = App.BuildGamingModeMenu().Menu!;

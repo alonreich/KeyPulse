@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 
 namespace KeyPulse
@@ -167,7 +167,6 @@ namespace KeyPulse
                 if (area.Weight[b] == 0) continue;
                 double share = (double)area.Weight[b] / area.Total;
                 var behind = CrosshairContrast.ToLab(area.Average(b));
-                // Square root: a colour that blends into part of the area loses to one that is visible on all of it.
                 for (int i = 0; i < scores.Length; i++)
                     scores[i] += share * Math.Sqrt(CrosshairContrast.Score(_cores[i], _edges[i], _candidates[i].HasEdge, behind));
                 current += share * Math.Sqrt(CrosshairContrast.Score(targetCore, targetEdge, Target.HasEdge, behind));

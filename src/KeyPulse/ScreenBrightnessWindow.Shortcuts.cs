@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using Avalonia;
@@ -186,7 +186,6 @@ namespace KeyPulse
             }
             UpdateTakenHotkeysText();
 
-            // The table itself is not rebuilt while the box has the focus, so show the new keys in place.
             foreach (var row in BrightnessShortcuts.BuildRows(cfg))
                 if (_shortcutBoxes.TryGetValue(row.Id, out var rowBox) && rowBox.Text != row.Keys) rowBox.Text = row.Keys;
             RenderProfilesList();
@@ -213,7 +212,6 @@ namespace KeyPulse
             return box;
         }
 
-        // ---- Advanced section -------------------------------------------------------------------
 
         private ComboBox _stepCombo = null!;
         private TextBox _focusNameBox = null!;
@@ -235,7 +233,6 @@ namespace KeyPulse
             {
                 _stepCombo.SelectedIndex = StepIndex(cfg.StepDelta);
                 UpdateStepTips(cfg.StepDelta > 0 ? cfg.StepDelta : 5);
-                // A name that is being typed right now is left alone.
                 if (!_focusNameBox.IsFocused || _focusNameBox.Text == _focusNameShown)
                 {
                     _focusNameShown = ScreenBrightnessService.FocusModeDisplayName(cfg);
@@ -255,7 +252,6 @@ namespace KeyPulse
         {
             var content = new StackPanel { Spacing = 12 };
 
-            // Step size
             var stepRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             stepRow.Children.Add(new TextBlock { Text = "Brighter / Darker step:", FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
             var stepCombo = _stepCombo = new ComboBox
@@ -281,7 +277,6 @@ namespace KeyPulse
             stepRow.Children.Add(CreateHelpBadge("How much one press of the Brighter or Darker key, or the − and + buttons, changes the brightness."));
             content.Children.Add(stepRow);
 
-            // Focus Mode details (F1 rename, F6 dim level + contrast)
             var focusTitle = new TextBlock { Text = "Focus Mode", FontSize = 12.5, FontWeight = FontWeight.SemiBold };
             content.Children.Add(focusTitle);
 
@@ -291,7 +286,7 @@ namespace KeyPulse
             var nameBox = _focusNameBox = new TextBox { Text = ScreenBrightnessService.FocusModeDisplayName(cfg), MaxLength = 32, Width = 200, FontSize = 11.5 };
             nameBox.LostFocus += (_, _) =>
             {
-                if (nameBox.Text == _focusNameShown) return; // not edited
+                if (nameBox.Text == _focusNameShown) return;
                 var c = ScreenBrightnessService.LoadConfig();
                 var newName = string.IsNullOrWhiteSpace(nameBox.Text) ? ScreenBrightnessService.DefaultFocusModeName : nameBox.Text.Trim();
                 _focusNameShown = newName;
@@ -357,7 +352,6 @@ namespace KeyPulse
                 TextWrapping = TextWrapping.Wrap
             });
 
-            // Identify screens (moved out of the header)
             var identifyBtn = new Button
             {
                 Content = "Identify screens",
@@ -432,7 +426,6 @@ namespace KeyPulse
         {
             if (!ShortcutRules.ValidateBrightness(combo, out var error)) return error;
             var owner = HotkeyManager.DescribeOwnerInKeyPulse(combo);
-            // Another brightness key simply moves to this row (ClearDuplicate); a main shortcut is never taken away.
             return owner == null || owner.StartsWith(ScreenBrightnessService.HotkeyOwnerPrefix, StringComparison.Ordinal)
                 ? null
                 : $"already used by your shortcut \"{owner}\". Pick another key, or change that shortcut first.";

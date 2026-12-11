@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
@@ -94,9 +94,6 @@ namespace KeyPulse
             _startHidden = startHidden;
             if (_startHidden)
             {
-                // The desktop lifetime always Show()s the main window once at start; MainWindow_Opened
-                // hides it again. Keep that one show invisible and unfocused so a sign-in never flashes
-                // the window. BringToFront() restores both.
                 ShowInTaskbar = false;
                 ShowActivated = false;
                 Opacity = 0;
@@ -427,7 +424,7 @@ namespace KeyPulse
                     message += "\n\nKeyPulse will not save over it until this is resolved, so nothing is lost.";
                 }
 
-                var brightnessNotice = ScreenBrightnessService.ConsumeLoadNotice(); // one window for both
+                var brightnessNotice = ScreenBrightnessService.ConsumeLoadNotice();
                 if (brightnessNotice != null) message += "\n\n" + brightnessNotice;
                 ShowActionMessage("KeyPulse settings problem", "Your shortcuts could not be loaded", message, true);
                 return;
@@ -843,7 +840,6 @@ namespace KeyPulse
                 _currentConfig.ShortcutSortColumn = _sortColumn;
                 _currentConfig.ShortcutSortDescending = _sortDescending;
 
-                // Audit #4: serialized here, written to disk by ConfigStore's background writer.
                 if (!ConfigStore.QueueSave(_currentConfig, out var saveError) && !string.IsNullOrEmpty(saveError))
                 {
                     Program.LogCrash("Could not save configuration: " + saveError);
@@ -857,8 +853,6 @@ namespace KeyPulse
 
         private static AppConfig CloneConfig(AppConfig source)
         {
-            // QA #3: this snapshot is what a failed restore rolls back to and then SAVES, so it must
-            // carry every persisted AppConfig property (RestoreRollbackTests enumerates them).
             return new AppConfig
             {
                 SchemaVersion = source.SchemaVersion,
@@ -1225,7 +1219,6 @@ namespace KeyPulse
         /// </summary>
         private static void ApplyConflictHint(HotkeyEntry entry, string conflictingCombo)
         {
-            // KeyPulse itself may hold the key (a brightness key, for example): say so instead of blaming another app.
             var own = HotkeyManager.DescribeOwnerInKeyPulse(conflictingCombo);
             if (own != null)
             {
@@ -1301,8 +1294,6 @@ namespace KeyPulse
 
             if (this.FindControl<TextBlock>("ServiceStatusText") is not TextBlock statusText) return;
 
-            // Audit #7: the footer is a short summary that fits beside the bottom buttons; the
-            // explanation lives in the tool tip instead of being cut off with "...".
             var summary = new List<string> { $"{active} working" };
             if (broken > 0) summary.Add($"{broken} not working");
             if (waiting > 0) summary.Add($"{waiting} waiting");
@@ -1615,11 +1606,7 @@ namespace KeyPulse
                 CanResize = canResize,
                 Icon = this.Icon
             };
-            // UX audit #8: a dialog the user cannot resize grows to fit its text, so long names, large
-            // text scaling or translated copy never push its buttons out of view.
             if (!canResize) win.SizeToContent = SizeToContent.Height;
-            // Settings passes handleEscape: false and runs its own Esc logic (clear search first, then close);
-            // this handler used to run first and close the window even with a search typed in.
             if (handleEscape)
             {
                 win.KeyDown += (s, e) =>
@@ -2274,9 +2261,6 @@ namespace KeyPulse
         {
             if ((sender as Button)?.DataContext is not HotkeyEntry entry) return;
 
-            // Audit #2: KeyPulse itself is the foreground window when its Run button is clicked, so
-            // text actions used to be typed into KeyPulse. Step aside first so Windows hands focus
-            // back to the app the user was in, and refuse to inject if focus is still ours.
             var isTextAction = entry.Action == ActionType.TypeText || entry.Action == ActionType.InsertText;
             if (isTextAction)
             {
@@ -2309,7 +2293,6 @@ namespace KeyPulse
                             return;
                         }
 
-                        // Let the newly focused app settle before keys arrive.
                         await Task.Delay(150);
                     }
                     ExecuteAction(entry);
@@ -2552,7 +2535,6 @@ namespace KeyPulse
             {
                 try
                 {
-                    // One update window, however often the check runs.
                     if (_updateWindow != null)
                     {
                         if (_updateWindow.WindowState == Avalonia.Controls.WindowState.Minimized) _updateWindow.WindowState = Avalonia.Controls.WindowState.Normal;
@@ -3015,7 +2997,6 @@ namespace KeyPulse
                 }
             };
 
-            // Audit #4: Esc, Cancel and the window's X used to throw away edited text without a word.
             w.Closing += async (s2, ce) =>
             {
                 if (accepted || discardConfirmed) return;
@@ -3073,9 +3054,6 @@ namespace KeyPulse
         {
             if (_loadingEditorFields || _editingEntry == null) return false;
 
-            // Everything this commit writes is captured BEFORE the first await. Selecting another row
-            // while the target is validated in the background swaps _editingEntry and reloads the
-            // editor fields, so reading either after an await wrote this row's edit into the other row.
             var entry = _editingEntry;
 
             var keyText = this.FindControl<TextBox>("KeyCombo")?.Text?.Trim() ?? string.Empty;
@@ -3086,8 +3064,6 @@ namespace KeyPulse
                 return false;
             }
 
-            // UX audit #1 / #7: the typed key is checked on a COPY. A rejected key never lingers
-            // unseen in _editorCombos, and on a one-key row it replaces the old key.
             var combos = BuildEditorCombos(keyText, entry);
 
             foreach (var combo in combos)
@@ -3148,7 +3124,6 @@ namespace KeyPulse
             var targetValid = await System.Threading.Tasks.Task.Run(() =>
                 ValidateTarget(newAction, rawTarget, out normalizedTarget, out targetError, out targetWarning));
 
-            // Field messages belong to the editor only while it still shows this row.
             var stillEditing = ReferenceEquals(_editingEntry, entry);
             if (!targetValid)
             {
@@ -3306,7 +3281,6 @@ namespace KeyPulse
                     Content = "✕",
                     Padding = new Thickness(0),
                     Margin = new Thickness(2, 0, 0, 0),
-                    // UX audit #12: at least the WCAG 2.2 24 x 24 px target size.
                     MinHeight = 24,
                     MinWidth = 24,
                     FontSize = 11,
@@ -3412,7 +3386,6 @@ namespace KeyPulse
                 return;
             }
 
-            // UX audit #1: validate a copy; a rejected key must not stay hidden in _editorCombos.
             var newCombos = BuildEditorCombos(combo, null);
 
             foreach (var c in newCombos)
@@ -3527,9 +3500,6 @@ namespace KeyPulse
         {
             if (_loadingEditorFields || _switchingEditedRow) return;
 
-            // ISSUE (audit #1): the pending edit is committed and AWAITED before the next row is
-            // loaded. Fire-and-forget used to let the next row's fields load while this commit was
-            // still validating, so the edit landed in the wrong shortcut.
             if (_editingEntry is HotkeyEntry editing && HasUncommittedEditorChanges(editing))
             {
                 _switchingEditedRow = true;
@@ -3550,7 +3520,6 @@ namespace KeyPulse
 
                 if (!committed)
                 {
-                    // Stay on the row with the problem so its error is visible and nothing is lost.
                     if (sender is ListBox stay && !ReferenceEquals(stay.SelectedItem, editing))
                     {
                         _loadingEditorFields = true;
@@ -3644,8 +3613,6 @@ namespace KeyPulse
             var currentName = this.FindControl<TextBox>("ActionNameText")?.Text?.Trim() ?? string.Empty;
             var actionCombo = this.FindControl<ComboBox>("ActionCombo");
             var currentAction = actionCombo != null && actionCombo.SelectedIndex >= 0 ? (ActionType)actionCombo.SelectedIndex : editing.Action;
-            // UX audit #13: keys (typed or chips) and the two check boxes count as edits too, so
-            // switching rows or exiting never drops them silently.
             var typedKey = this.FindControl<TextBox>("KeyCombo")?.Text?.Trim() ?? string.Empty;
             var obfuscate = this.FindControl<CheckBox>("ObfuscateCheck")?.IsChecked ?? false;
             var quickAction = this.FindControl<CheckBox>("QuickActionCheck")?.IsChecked ?? false;
@@ -3920,8 +3887,6 @@ namespace KeyPulse
         {
             if (sender is not Button btn || btn.DataContext is not HotkeyEntry entry) return;
 
-            // The row control is a ToggleButton two-way bound to IsEnabled: by the time Click is
-            // raised the binding has already flipped the value, so only apply it here.
             if (btn is not Avalonia.Controls.Primitives.ToggleButton toggle)
             {
                 entry.IsEnabled = !entry.IsEnabled;
@@ -3959,8 +3924,6 @@ namespace KeyPulse
             if (sender is Button btn && btn.DataContext is HotkeyEntry entry) RemoveEntryWithUndo(entry);
         }
 
-        // UX audit #11: deleting is immediate and undoable (Undo button or Ctrl+Z) instead of a
-        // confirmation dialog. The target file or text is never touched, so nothing is lost.
         private HotkeyEntry? _lastDeletedEntry;
         private int _lastDeletedIndex;
         private Avalonia.Threading.DispatcherTimer? _undoDeleteTimer;
@@ -4107,8 +4070,6 @@ namespace KeyPulse
                 return;
             }
 
-            // UX audit #6: only a bare Esc / Delete / Backspace clears the box, so combinations such
-            // as Ctrl+Shift+Delete can be recorded.
             if (e.KeyModifiers == Avalonia.Input.KeyModifiers.None
                 && (e.Key == Avalonia.Input.Key.Escape || e.Key == Avalonia.Input.Key.Delete || e.Key == Avalonia.Input.Key.Back))
             {
@@ -4265,7 +4226,6 @@ namespace KeyPulse
         public async void ScreenBrightness_Click(object? sender, RoutedEventArgs e)
         {
             Program.PlaySound("click");
-            // Opens next to this window, which stays open. Not owned by it: closing one leaves the other alone.
             if (await ScreenBrightnessService.EnsureEnabledAsync(this)) ScreenBrightnessWindow.OpenWindow();
         }
 

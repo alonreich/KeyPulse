@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -71,7 +71,6 @@ namespace KeyPulse
         private void Run()
         {
             bool failed = false;
-            // A normal wait lasts 15-31 ms whatever is asked for, which would halve the sample rate.
             _timer = CreateWaitableTimerExW(IntPtr.Zero, IntPtr.Zero, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_MODIFY_STATE | SYNCHRONIZE);
             try
             {
@@ -103,7 +102,7 @@ namespace KeyPulse
 
         private void Pause(int ms)
         {
-            long due = -10_000L * ms; // negative = relative, in 100 ns units
+            long due = -10_000L * ms;
             if (_timer == IntPtr.Zero || !SetWaitableTimer(_timer, ref due, 0, IntPtr.Zero, IntPtr.Zero, false) ||
                 WaitForSingleObject(_timer, 1000) != 0)
             {
@@ -122,7 +121,6 @@ namespace KeyPulse
                 _picker.Update(_histogram, nowMs);
                 Samples++;
             }
-            // Also after a failed copy, so a fade that has started always finishes.
             var colors = _picker.Shown(nowMs);
             if (colors != _reported && !_stopped)
             {
@@ -148,7 +146,7 @@ namespace KeyPulse
                     {
                         biSize = (uint)sizeof(BITMAPINFOHEADER),
                         biWidth = size,
-                        biHeight = -size, // top-down
+                        biHeight = -size,
                         biPlanes = 1,
                         biBitCount = 32
                     };

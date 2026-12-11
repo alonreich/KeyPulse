@@ -194,8 +194,6 @@ namespace KeyPulse.Tests
         [TestMethod]
         public void GetOrCreateSession_ZeroPhysicalHandle_IsValidAndStored()
         {
-            // dxva2 numbers physical monitor handles from 0: a process gets handle 0 whenever no other app
-            // (e.g. Twinkle Tray) holds one, and DDC/CI commands on it work. Rejecting it broke all writes.
             var hMon = new IntPtr(0x8888);
             int destroyCalls = 0;
 

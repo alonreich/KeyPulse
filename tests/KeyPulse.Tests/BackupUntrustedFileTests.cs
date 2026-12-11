@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
@@ -63,7 +63,6 @@ namespace KeyPulse.Tests
             File.WriteAllText(path, node.ToJsonString());
         }
 
-        // ---- Coverage: core export / import journey and damage detection ----------------------------
 
         [TestMethod]
         public void Encrypted_WrongPassphrase_IsReportedAsWrongPassphrase_NotAsDamage()
@@ -145,8 +144,6 @@ namespace KeyPulse.Tests
         [TestMethod]
         public void Write_ToUnwritableDestination_FailsCleanly_AndLeavesNoFile()
         {
-            // The destination's parent is a FILE, so the folder can never be created (stands in for
-            // a missing / read-only / disconnected export location).
             var blocker = Path.Combine(_sandbox!, "not_a_folder");
             File.WriteAllText(blocker, "x");
             var destination = Path.Combine(blocker, "backup.json");
@@ -158,7 +155,6 @@ namespace KeyPulse.Tests
             Assert.AreEqual("x", File.ReadAllText(blocker));
         }
 
-        // ---- QA #5 ----------------------------------------------------------------------------------
 
         /// <summary>
         /// QA #5 regression: the PBKDF2 work factor comes straight from the file. A damaged or crafted
@@ -186,7 +182,6 @@ namespace KeyPulse.Tests
                 + $"(~{projectedMinutes:N0} min per attempt, up to 5 attempts, no cancel) while the dialog says 'Unlocking the backup...'.");
         }
 
-        // ---- QA #6 ----------------------------------------------------------------------------------
 
         /// <summary>
         /// QA #6 regression: Inspect is documented "Never throws". An old-format settings copy with an

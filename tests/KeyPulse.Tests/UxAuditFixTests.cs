@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -27,7 +27,6 @@ namespace KeyPulse.Tests
             var mw = Source("MainWindow.axaml.cs");
             StringAssert.Contains(mw, "var newCombos = BuildEditorCombos(combo, null);");
             StringAssert.Contains(mw, "var combos = BuildEditorCombos(keyText, entry);");
-            // "+ Add key" adds its key only after every check passed; Add and Save never add it directly.
             Assert.AreEqual(1, Regex.Matches(mw, @"_editorCombos\.Add\(combo\);").Count,
                 "Add must not put the typed key into _editorCombos before it is validated.");
             Assert.IsFalse(mw.Contains("_editorCombos.Add(keyText);"), "Save must not put the typed key into _editorCombos before it is validated.");

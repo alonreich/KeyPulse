@@ -168,8 +168,6 @@ namespace KeyPulse
                         int id = msg.wParam.ToInt32();
                         if (IsCaptureMode)
                         {
-                            // A registered shortcut never reaches the focused box as a key press, so hand it over here
-                            // (and do not run it: the user is choosing a key, not using it).
                             long keys = msg.lParam.ToInt64();
                             uint mods = (uint)(keys & 0xF), vk = (uint)((keys >> 16) & 0xFFFF);
                             try { HotkeyPressedDuringCapture?.Invoke(mods, vk); } catch { }
@@ -213,11 +211,6 @@ namespace KeyPulse
             }
         }
 
-        // WM_DISPLAYCHANGE and WM_POWERBROADCAST are SENT messages: Windows delivers them straight to
-        // the window procedure and GetMessage never returns them. Checking msg.message in the loop
-        // (the old approach) could never fire, so DDC bus recovery after monitor sleep never ran.
-        // The "Static" window is therefore subclassed, and GUID_CONSOLE_DISPLAY_STATE is registered
-        // so monitor off/on (not only system resume) is reported too.
         private const uint WM_DISPLAYCHANGE = 0x007E;
         private const uint WM_POWERBROADCAST = 0x0218;
         private const int PBT_APMRESUMESUSPEND = 0x0007;
@@ -301,7 +294,6 @@ namespace KeyPulse
                     int? displayState = null;
                     if (msg == WM_POWERBROADCAST && wParam.ToInt64() == PBT_POWERSETTINGCHANGE && lParam != IntPtr.Zero)
                     {
-                        // POWERBROADCAST_SETTING: GUID (16 bytes), DWORD DataLength, then the data.
                         var setting = Marshal.PtrToStructure<Guid>(lParam);
                         if (setting == GuidConsoleDisplayState) displayState = Marshal.ReadInt32(lParam, 20);
                     }

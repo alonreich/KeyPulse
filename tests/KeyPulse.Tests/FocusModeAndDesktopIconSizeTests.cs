@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -77,10 +77,9 @@ namespace KeyPulse.Tests
         {
             ScreenBrightnessService.SetScreenLinkedToNext(0, linked);
             SetLevels(70, 60);
-            if (linked) SetLevels(70, 70); // linking averages; give both a known level
+            if (linked) SetLevels(70, 70);
         }
 
-        // ---- Focus Mode ------------------------------------------------------------------------
 
         [TestMethod]
         public void FocusMode_On_DimsOtherScreens_KeepsMainScreen()
@@ -221,7 +220,6 @@ namespace KeyPulse.Tests
             Assert.AreEqual(60, snap.FocusModeSavedLevels[0].Brightness);
         }
 
-        // ---- Shortcuts table (U4) --------------------------------------------------------------
 
         [TestMethod]
         public void ShortcutsTable_ListsEveryKind_AndAssigningTakesTheKeyFromOtherRows()
@@ -241,7 +239,6 @@ namespace KeyPulse.Tests
             Assert.AreEqual(string.Empty, cfg.DirectHotkeys[0].Hotkey, "The screen shortcut lost the key it gave away.");
         }
 
-        // ---- Desktop icon size (D1-D4) ---------------------------------------------------------
 
         [TestMethod]
         public void IconSize_Descriptions()
@@ -291,7 +288,6 @@ namespace KeyPulse.Tests
             StringAssert.Contains(DesktopOrganizerService.DescribeDisplayDifference(profile, resized)!, "resolution changed");
         }
 
-        // ---- NativeAOT guard: no built-in COM interop anywhere ---------------------------------
 
         [TestMethod]
         public void App_UsesNoBuiltInComInterop()
@@ -327,7 +323,6 @@ namespace KeyPulse.Tests
             Assert.IsFalse(TaskSchedulerCom.IsNotFound(unchecked((int)0x80070005)), "Access denied is not 'missing'.");
         }
 
-        // ---- NativeAOT guard for the desktop shell path ----------------------------------------
 
         [TestMethod]
         public void DesktopOrganizer_UsesNoBuiltInComInterop()

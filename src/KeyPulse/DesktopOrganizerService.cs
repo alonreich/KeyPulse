@@ -148,8 +148,6 @@ namespace KeyPulse
                         }
                     }
 
-                    // QA #2: a damaged layout file renamed aside on an earlier start keeps the
-                    // protective read-only mode until the user deals with it.
                     var unresolved = FindUnresolvedQuarantine();
                     if (unresolved != null)
                     {
@@ -683,14 +681,8 @@ namespace KeyPulse
             return RunInStaAsync(action, cancellationToken).GetAwaiter().GetResult();
         }
 
-        // ---- Desktop icon size (D1-D4) ------------------------------------------------------------
-        // Ctrl + mouse wheel on the desktop silently changes the icon size, and with it the icon grid.
-        // Positions saved at one size land scrambled at another, so each layout records the size it
-        // was saved at and Restore puts that size back before moving any icon.
         private static readonly Guid IID_IFolderView2 = new("1af3a467-214f-4298-908e-06b03e0b39f9");
 
-        // vtable slots: IUnknown (3) + IFolderView (14) = 17, then IFolderView2 in declaration order:
-        // ... InvokeVerbOnSelection (17+17), SetViewModeAndIconSize (17+18), GetViewModeAndIconSize (17+19).
         private const int FolderView2SetViewModeAndIconSizeSlot = 35;
         private const int FolderView2GetViewModeAndIconSizeSlot = 36;
         private const uint FVM_ICON = 1;
@@ -1133,8 +1125,6 @@ namespace KeyPulse
                         if (WriteIconSize(folderView2, profile.DesktopViewMode != 0 ? profile.DesktopViewMode : currentSize.Value.ViewMode, profile.DesktopIconSize))
                         {
                             iconSizeNote = $" Icon size set back to {DescribeIconSize(profile.DesktopIconSize)}.";
-                            // The desktop re-flows its grid asynchronously after a size change; let it settle
-                            // before positions are written, or Explorer re-snaps them to the new grid.
                             Thread.Sleep(IconSizeSettleMs);
                         }
                         else

@@ -1,0 +1,5 @@
+# Confirmed false alarms of the leak scanner (read by build\RepoBuild\LeakScan.cs).
+# One rule per line: category=...;path=...;value=...   (* = any text; all parts must match)
+
+# OKLab colour matrix coefficient, not a phone number.
+category=Phone number;path=src/KeyPulse/CrosshairContrast.cs;value=05144*

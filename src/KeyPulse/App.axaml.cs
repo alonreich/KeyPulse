@@ -1,4 +1,4 @@
-using Avalonia;
+﻿using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
@@ -116,7 +116,6 @@ public partial class App : Application
 
             trayIcon.Menu.Items.Clear();
 
-            // Flat menu: one click opens the slider; presets sit right under it (no submenu, no second header).
             if (ScreenBrightnessService.IsFeatureActive)
             {
                 var sliderItem = new NativeMenuItem("Brightness slider");
@@ -129,7 +128,6 @@ public partial class App : Application
                     var profileId = profile.Id;
                     string prefix = profile.Id == sbConfig.LastCycleProfileId ? "    ✓ " : "       ";
                     var pItem = new NativeMenuItem(prefix + ScreenBrightnessService.FormatProfileSummary(profile, sbConfig));
-                    // Looked up at the click, so the tray always applies the levels saved last.
                     pItem.Click += (s, e) =>
                     {
                         var latest = ScreenBrightnessService.LoadConfig().Profiles.FirstOrDefault(p => p.Id == profileId);
@@ -138,7 +136,6 @@ public partial class App : Application
                     trayIcon.Menu.Items.Add(pItem);
                 }
 
-                // F1/F7: Focus Mode toggle with a checkmark while it is on.
                 var focusName = ScreenBrightnessService.FocusModeDisplayName(sbConfig);
                 var focusKey = string.IsNullOrWhiteSpace(sbConfig.FocusModeHotkey) ? string.Empty : $" ({HotkeyManager.DescribeComboList(sbConfig.FocusModeHotkey)})";
                 var focusItem = new NativeMenuItem((sbConfig.FocusModeActive ? "    ✓ " : "       ") + focusName + focusKey);
@@ -147,7 +144,6 @@ public partial class App : Application
                 trayIcon.Menu.Items.Add(new NativeMenuItemSeparator());
             }
 
-            // The crosshair does not need brightness control, so Gaming Mode is always here.
             trayIcon.Menu.Items.Add(BuildGamingModeMenu());
 
             var orgItem = new NativeMenuItem("Desktop Organizer");
@@ -430,10 +426,6 @@ public partial class App : Application
                     Program.ClearPostUpdateCanary();
                 });
 
-                // Audit #2: the loop always runs and reads the CURRENT settings before every check, the first
-                // one included. It used to start only when automatic checks were on at boot (turning them on
-                // did nothing until a restart) and its first check used the boot-time copy (a channel or
-                // on/off change made in the first 10 minutes was ignored).
                 if (!Program.IsDevMode)
                 {
                     _ = System.Threading.Tasks.Task.Run(async () =>
@@ -569,8 +561,6 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop && (desktop.MainWindow as MainWindow ?? HiddenWindow) is MainWindow mw)
         {
-            // Tray navigation hides the shortcuts window behind it (documented tray behaviour); Settings then
-            // opens on its own. From the main window's Settings button it opens over the main window instead.
             if (mw.IsVisible) mw.Hide();
             mw.Settings_Click(null, new Avalonia.Interactivity.RoutedEventArgs());
         }
@@ -578,8 +568,6 @@ public partial class App : Application
 
     public async void Exit_Clicked(object? sender, System.EventArgs e)
     {
-        // UX audit #13: a tray click (sender set) asks before dropping a half-edited shortcut. Exit
-        // requests from the installer / IPC (sender null) never wait on a dialog.
         if (sender != null && !IsExiting
             && ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktopLifetime
             && (desktopLifetime.MainWindow as MainWindow ?? HiddenWindow) is MainWindow mainWindow)
@@ -599,8 +587,6 @@ public partial class App : Application
         GamingCrosshairOverlay.Stop();
         ConfigStore.Flush();
         ScreenBrightnessService.FlushConfigToDisk();
-        // Short wait: a single DDC transaction finishes well within it, and if one is still running
-        // the handles are left for process teardown instead of being destroyed mid-transaction.
         try { ScreenBrightnessService.InvalidateAllSessions(ExitBusLockTimeoutMs); } catch { }
         IpcService.StopServer();
         InputSimulator.CancelTyping();

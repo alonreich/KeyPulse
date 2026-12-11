@@ -6,7 +6,7 @@
 
 - ⚡ **NativeAOT Compiled**: A single, self-contained binary. No .NET runtime installation required.
 - 🎯 **Safe Win32 Hotkeys**: Uses Windows' native `RegisterHotKey` API with no low-level keyboard hook, so KeyPulse never sees keystrokes meant for other apps.
-- 🎯 **Flexible Shortcuts**: Zero (run manually), one, or several key combinations per action. Any action can also be shown in the tray menu (`⚡` badge) for one-click use.
+- 🎯 **Flexible Shortcuts**: Zero (run manually), one, or several key combinations per action, media keys included. Any action can also be shown in the tray menu (`⚡` badge) for one-click use.
 - 🛠️ **5 Shortcut Actions**:
   1. **Open Folder**: Open any path in Windows Explorer.
   2. **Launch Program**: Start any executable, script, document or folder through the Windows Shell.
@@ -19,11 +19,12 @@
   - 🎯 **Focus Mode** (`Ctrl+Alt+Num *`): dims every screen except your main one; press again to bring them back. Linked screens follow your main screen again as soon as you change its brightness. Dim level (0-30%), name and key are adjustable.
   - Works with external monitors over DDC/CI (`dxva2.dll`) and with laptop panels (`\\.\LCD`), with custom screen names and stable hardware binding.
   - 🛡️ **Hardware Protection**: only brightness (VCP 0x10) and contrast (VCP 0x12) are ever written; every value is read first and skipped if the monitor already has it; nothing is written to a monitor whose range could not be read; held keys and slider drags are written only once they settle (500 ms, at most every 1.5 s while still moving); a refusing monitor is never auto-retried; 50 ms between DDC/CI commands; multi-screen writes are strictly one at a time; contrast never goes below a 5% floor; recovers by itself after monitor sleep or display changes.
+- 🎮 **Gaming Mode crosshair (optional, off by default)**: an on-screen crosshair in the middle of your main screen with 6 shapes, any colour, and sliders for size, thickness, gap and dot. **Automatic colour** keeps it visible against whatever is behind it, and it can show only in the games you list. It is a normal click-through window: KeyPulse never touches the game. It shows over borderless and windowed games, not over exclusive fullscreen.
 - 🖥️ **Desktop Organizer**: Save, rename and restore desktop icon layouts across all your displays. Each layout remembers the **desktop icon size** and puts it back before moving icons; if Ctrl + mouse wheel changed your icon size, the Organizer shows it with a **Reset to normal** button. Optional automatic restore when displays change, automatic backups every 1-30 days (latest 5 kept, manual layouts never deleted), a choice of where new icons go, and one-step undo.
 - 🔄 **Updates**: Background update checks against GitHub releases (**Stable** and **Beta** channels), "What's New" notes, resumable downloads with cancel. A download is installed only if it is signed by the KeyPulse release certificate (checked by Windows and pinned by thumbprint) or matches its published SHA-256 checksum.
 - 🛡️ **Update Safety Canary & Rollback**: Keeps `KeyPulse.exe.bak` during updates and offers a one-click rollback if a new version keeps crashing at startup.
 - 🔒 **Settings Never Silently Lost**: Atomic saves done in the background, a last-known-good copy (`config.lkg.json`), dated history backups (recent ones plus one per day for two weeks), and read-only protection when a settings file is damaged.
-- ⚙️ **Settings Dialog (5 tabs)**: **General**, **Appearance**, **Brightness**, **Desktop icons**, **Backup & Updates**, with live search, a **Run as admin** switch, typing speed, browser choice, theme, and one **Reset…** button that lets you pick exactly what to reset (shortcuts and saved layouts are never reset).
+- ⚙️ **Settings (3 tabs)**: **General**, **Features**, **Backup & updates**. Live search also finds options inside the Brightness, Crosshair and Desktop Organizer windows and opens the right one. One **Reset…** button lets you pick exactly what to reset (shortcuts and saved layouts are never reset).
 - 🛡️ **Conflict Probing**: Checks your shortcuts against keys already taken by Windows or other apps and points you to the conflicting row.
 - 💾 **Backup & Restore**: Optional AES-256-GCM encrypted backups of shortcuts, preferences, desktop layouts and brightness presets, with rollback copies taken before every restore.
 - 📂 **"Add to KeyPulse" in Explorer**: Right-click a file or folder to create a shortcut for it.
@@ -46,7 +47,7 @@ KeyPulse fully registers itself within Windows. To remove it cleanly:
 
 ## Usage
 
-- Click or double-click the tray icon to toggle the main shortcut window, or right-click it for the Brightness slider, your pinned presets, Focus Mode, Desktop Organizer, your tray-menu shortcuts, and **Settings**.
+- Click the tray icon to open the shortcuts window (or the Brightness slider, if you choose that in Settings), or right-click it for the Brightness slider, your pinned presets, Focus Mode, Gaming Mode, Desktop Organizer, your tray-menu shortcuts, and **Settings**.
 - Click the **Press keys here** box and press the combination you want (e.g., `Ctrl+Alt+A`).
 - Select your Action, provide the Target (Path/URL/Text), and click **Add**.
 - Close the window to minimize KeyPulse to the System Tray.

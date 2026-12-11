@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -195,7 +195,6 @@ namespace KeyPulse
         public static string ComputeDirectHotkeysSignature(ScreenBrightnessConfig cfg)
         {
             var sb = new StringBuilder();
-            // The screen list offers only connected screens.
             sb.Append(string.Join(",", ScreenBrightnessService.GetConnectedSlotIndices(cfg))).Append('\u001F');
             for (int i = 0; i < ScreenBrightnessService.MaxScreens; i++)
             {

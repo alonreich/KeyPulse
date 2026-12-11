@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
@@ -88,13 +88,6 @@ namespace KeyPulse
 
         private static readonly object IoLock = new object();
 
-        // ---- Background writer (audit #4) ---------------------------------------------------------
-        // Saves used to run synchronously on the UI thread: read the live file, write a backup, list
-        // and prune the folder, fsync the atomic write (with sleep-retries) and fsync the LKG copy -
-        // on every column resize or settings click. QueueSave serializes a snapshot on the caller's
-        // thread and hands the disk work to one background drain. Every write carries a sequence
-        // number, so an older snapshot can never land on top of a newer one, and Load() returns the
-        // newest queued snapshot until it is on disk (read-your-writes).
         private static readonly object PendingLock = new object();
         private static string? _pendingJson;
         private static bool _pendingHasHotkeys;
@@ -153,9 +146,6 @@ namespace KeyPulse
                 catch { }
             }
 
-            // Audit #5: Load never writes config.json or the LKG copy. A recovered configuration is
-            // persisted by the next ordinary Save, so a background Load() cannot write underneath
-            // the running window. A damaged file is still renamed aside (never deleted).
             lock (IoLock)
             {
                 if (!File.Exists(ConfigPath))
@@ -177,9 +167,6 @@ namespace KeyPulse
                         catch { }
                     }
 
-                    // QA #2: a missing config.json is a first run ONLY when no damaged copy is waiting
-                    // to be resolved. Otherwise the read-only lock and the warning from the launch
-                    // that renamed it aside would silently disappear on the next start.
                     var unresolved = FindUnresolvedQuarantine();
                     if (unresolved != null)
                     {
@@ -273,8 +260,6 @@ namespace KeyPulse
                 seq = ++_nextSeq;
             }
 
-            // QA #4: an older queued snapshot is superseded only once this newer one is on disk; if
-            // this write fails, the queued snapshot stays and is still retried.
             var ok = WriteSerialized(json, config.Hotkeys != null && config.Hotkeys.Count > 0, seq, out error);
             if (ok)
             {
@@ -345,8 +330,6 @@ namespace KeyPulse
                 if (json == null) return true;
 
                 var ok = WriteSerialized(json, hasHotkeys, seq, out error);
-                // QA #4: a snapshot that did not reach the disk stays queued (documented contract):
-                // Load() keeps returning it and the next Flush / retry writes it.
                 if (!ok) return false;
                 lock (PendingLock)
                 {
@@ -387,7 +370,6 @@ namespace KeyPulse
             {
                 if (!Flush(out var error))
                 {
-                    // The snapshot stays queued: the next QueueSave, or Flush on exit, retries it.
                     Program.LogCrash("Could not save configuration (background): " + error);
                     Interlocked.Exchange(ref _backgroundFailureActive, 1);
                     try { BackgroundSaveFailed?.Invoke(error); } catch { }
@@ -469,11 +451,6 @@ namespace KeyPulse
             }
         }
 
-        // ---- Backup retention (audit #4) ---------------------------------------------------------
-        // The old policy wrote a backup on EVERY save and kept the newest 10, so ten quick edits
-        // replaced every useful history point (six backups within 19 seconds were observed).
-        // Now: at most one backup per BackupMinInterval, and retention keeps the newest
-        // BackupKeepRecent plus the newest backup of each of the last BackupKeepDays days.
         internal static readonly TimeSpan BackupMinInterval = TimeSpan.FromMinutes(30);
         internal const int BackupKeepRecent = 5;
         internal const int BackupKeepDays = 14;
@@ -604,7 +581,6 @@ namespace KeyPulse
             }
             if (config.SchemaVersion < 2)
             {
-                // Schema 2: Settings went from 5 tabs to 3 (General, Features, Backup & updates).
                 config.LastActiveSettingsTab = BackupService.MapLegacySettingsTab(config.LastActiveSettingsTab);
                 config.SchemaVersion = 2;
             }
@@ -652,7 +628,7 @@ namespace KeyPulse
         /// </summary>
         public static string? SaveRollbackCopy(string reason)
         {
-            Flush(); // a queued snapshot must be on disk before it is copied
+            Flush();
             lock (IoLock)
             {
                 try
@@ -680,7 +656,7 @@ namespace KeyPulse
         /// </summary>
         public static List<string> SaveAllRollbackCopies(string reason)
         {
-            Flush(); // a queued snapshot must be on disk before it is copied
+            Flush();
             var copies = new List<string>();
             lock (IoLock)
             {
@@ -740,7 +716,7 @@ namespace KeyPulse
         /// </summary>
         public static string? SaveWipeSafetyCopy()
         {
-            Flush(); // a queued snapshot must be on disk before it is copied
+            Flush();
             lock (IoLock)
             {
                 try
@@ -821,7 +797,7 @@ namespace KeyPulse
         /// </summary>
         public static bool SaveAllWipeSafetyCopies(out List<string> createdCopies, out string error)
         {
-            Flush(); // a queued snapshot must be on disk before it is copied
+            Flush();
             createdCopies = new List<string>();
             error = string.Empty;
 

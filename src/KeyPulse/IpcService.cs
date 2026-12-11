@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
@@ -81,10 +81,6 @@ namespace KeyPulse
             _serverCts = new CancellationTokenSource();
             var token = _serverCts.Token;
 
-            // Audit #6: the old loop served ONE pipe instance at a time and read with no deadline,
-            // so a single client that connected and stalled blocked every later request (they timed
-            // out and fell back to the staged file). Each connection is now handed to its own task,
-            // the next instance is listening immediately, and every read has a deadline.
             _serverTask = Task.Run(async () =>
             {
                 Program.LogDebug($"IPC server listening on {PipeName}");

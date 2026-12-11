@@ -1,4 +1,4 @@
-using Avalonia;
+﻿using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -354,7 +354,6 @@ namespace KeyPulse
         {
             try
             {
-                // Theme tokens live only in the theme dictionaries, so the lookup must name the variant.
                 var app = Application.Current;
                 if (ThemeBrushes.Get(resourceKey) is IBrush live) return live;
                 if (app != null && app.TryGetResource(resourceKey, app.ActualThemeVariant, out var res) && res is IBrush brush) return brush;
@@ -1376,8 +1375,6 @@ namespace KeyPulse
                         FileName = Program.ExePath,
                         Arguments = "",
                         UseShellExecute = true,
-                        // Start in the install folder, not the setup's folder, so the running app does not
-                        // keep the folder the installer was launched from (e.g. a build output) locked.
                         WorkingDirectory = Path.GetDirectoryName(Program.ExePath) ?? string.Empty
                     };
                     if (_preserveAdminPrivilege)

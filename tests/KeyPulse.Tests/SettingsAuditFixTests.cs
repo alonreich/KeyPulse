@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -43,7 +43,6 @@ namespace KeyPulse.Tests
             return File.ReadAllText(Path.Combine(dir!.FullName, "src", "KeyPulse", file));
         }
 
-        // ---- #1 / #16: an options reset keeps consent, the on/off state and the crosshair ---------------
 
         [TestMethod]
         public void Audit1_OptionsResetKeepsConsentEnabledTrayClickAndCrosshair()
@@ -78,7 +77,6 @@ namespace KeyPulse.Tests
             Assert.IsFalse(Source("MainWindow.Settings.cs").Contains("ScreenBrightnessService.ResetToDefaults()"));
         }
 
-        // ---- #2 / #3: update checks ------------------------------------------------------------------
 
         [TestMethod]
         public void Audit2_UpdateLoopAlwaysRunsAndReadsCurrentSettings()
@@ -98,7 +96,6 @@ namespace KeyPulse.Tests
             Assert.IsFalse(s.Contains("channelCombo.IsEnabled ="));
         }
 
-        // ---- #4 / #5 / #6 / #7 / #8 -------------------------------------------------------------------
 
         [TestMethod]
         public void Audit4_SettingsFollowsBrightnessStateLive()
@@ -136,7 +133,6 @@ namespace KeyPulse.Tests
             Assert.IsFalse(Source("MainWindow.Settings.cs").Contains("Program.IsAdminTaskInstalled()"));
         }
 
-        // ---- #9: hidden secrets need a password -------------------------------------------------------
 
         [TestMethod]
         public void Audit9_HiddenTargetsRequireAPassword()
@@ -145,17 +141,16 @@ namespace KeyPulse.Tests
             StringAssert.Contains(Source("MainWindow.Backup.cs"), "IsVisible = !requirePassword");
         }
 
-        // ---- #10: tabs and migration -----------------------------------------------------------------
 
         [TestMethod]
         public void Audit10_ThreeTabsAndLegacyMapping()
         {
             Assert.AreEqual(3, BackupService.SettingsTabCount);
-            Assert.AreEqual(0, BackupService.MapLegacySettingsTab(0)); // General
-            Assert.AreEqual(0, BackupService.MapLegacySettingsTab(1)); // Appearance -> General
-            Assert.AreEqual(1, BackupService.MapLegacySettingsTab(2)); // Brightness -> Features
-            Assert.AreEqual(1, BackupService.MapLegacySettingsTab(3)); // Desktop Organizer -> Features
-            Assert.AreEqual(2, BackupService.MapLegacySettingsTab(4)); // Backup & Updates
+            Assert.AreEqual(0, BackupService.MapLegacySettingsTab(0));
+            Assert.AreEqual(0, BackupService.MapLegacySettingsTab(1));
+            Assert.AreEqual(1, BackupService.MapLegacySettingsTab(2));
+            Assert.AreEqual(1, BackupService.MapLegacySettingsTab(3));
+            Assert.AreEqual(2, BackupService.MapLegacySettingsTab(4));
             Assert.AreEqual(2, BackupService.MapLegacySettingsTab(9));
             Assert.AreEqual(0, BackupService.MapLegacySettingsTab(-3));
         }
@@ -185,14 +180,13 @@ namespace KeyPulse.Tests
             Assert.AreEqual(1, config.LastActiveSettingsTab);
         }
 
-        // ---- #12 / #13 / #17 / #19 / #20 -------------------------------------------------------------
 
         [TestMethod]
         public void Audit12To20_UiGuards()
         {
             var s = Source("MainWindow.Settings.cs");
             StringAssert.Contains(s, "GroupName = \"KeyPulseTypingSpeed\"");
-            StringAssert.Contains(s, "speedErrorText.IsVisible = false; // audit #19");
+            StringAssert.Contains(s, "speedErrorText.IsVisible = false;");
             StringAssert.Contains(s, "AutomationControlType.TabItem");
             StringAssert.Contains(s, "case Avalonia.Input.Key.Right:");
             StringAssert.Contains(s, "handleEscape: false");
@@ -202,14 +196,12 @@ namespace KeyPulse.Tests
             StringAssert.Contains(Source("MainWindow.axaml.cs"), "if (handleEscape)");
         }
 
-        // ---- #52: always on the main screen ----------------------------------------------------------
 
         private static readonly GamingCrosshair.PixelRect Primary = new(0, 0, 1920, 1080);
 
         [TestMethod]
         public void Crosshair52_DefaultIsTheCentreOfTheMainScreen()
         {
-            // A window stretched over two screens used to put the crosshair on the seam.
             var spanning = new GamingCrosshair.PixelRect(0, 0, 3840, 1080);
             Assert.AreEqual((960, 540), GamingCrosshair.ChooseCentre(Primary, spanning, GamingCrosshair.PositionScreen));
             Assert.AreEqual((960, 540), GamingCrosshair.ChooseCentre(Primary, null, GamingCrosshair.PositionScreen));
@@ -240,7 +232,6 @@ namespace KeyPulse.Tests
             Assert.IsFalse(o.Contains("MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST)"));
         }
 
-        // ---- #51: exclusive fullscreen is detected and explained ---------------------------------------
 
         [TestMethod]
         public void Crosshair51_ExclusiveFullscreenIsDetectedAndExplained()
@@ -252,7 +243,6 @@ namespace KeyPulse.Tests
             StringAssert.Contains(Source("App.axaml.cs"), "GamingCrosshairOverlay.ExclusiveFullscreenGame");
         }
 
-        // ---- #53: new options persist and render ----------------------------------------------------
 
         [TestMethod]
         public void Crosshair53_NewOptionsPersistAndClamp()

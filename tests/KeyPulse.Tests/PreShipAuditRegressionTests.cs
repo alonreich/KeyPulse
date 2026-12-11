@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -49,7 +49,6 @@ namespace KeyPulse.Tests
             return Path.Combine(dir!.FullName, "src", "KeyPulse", file);
         }
 
-        // ---- #1 Update signature -----------------------------------------------------------------
 
         [TestMethod]
         public void Signature_Unsigned_IsNotSigned()
@@ -91,7 +90,6 @@ namespace KeyPulse.Tests
         [TestMethod]
         public void Signature_ValidlySignedByUnpinnedPublisher_IsRejected()
         {
-            // The test host is Authenticode-signed by Microsoft: a valid signature, but not ours.
             var signed = System.Diagnostics.Process.GetCurrentProcess().MainModule!.FileName!;
             Assert.AreEqual(SignatureVerdict.Rejected, AuthenticodeVerifier.Verify(signed, out var reason), reason);
             StringAssert.Contains(reason, "unknown publisher", "WinVerifyTrust must have verified the digest (result 0) before the pin check.");
@@ -105,7 +103,6 @@ namespace KeyPulse.Tests
             StringAssert.Contains(src, "AuthenticodeVerifier.Verify(");
         }
 
-        // ---- #2 Native library fast path ---------------------------------------------------------
 
         private string MakeRuntimeDir(string fingerprint, bool validHeaders = true)
         {
@@ -156,7 +153,6 @@ namespace KeyPulse.Tests
             StringAssert.Contains(fp, "libSkiaSharp.dll.gz:");
         }
 
-        // ---- #3 Display change listener ----------------------------------------------------------
 
         [TestMethod]
         public void DisplayRefreshTrigger_DecisionTable()
@@ -196,7 +192,6 @@ namespace KeyPulse.Tests
             StringAssert.Contains(src, "RegisterPowerSettingNotification");
         }
 
-        // ---- #4 Config writer and backups --------------------------------------------------------
 
         private static AppConfig ConfigWith(params string[] names) => new AppConfig
         {
@@ -295,7 +290,6 @@ namespace KeyPulse.Tests
             CollectionAssert.DoesNotContain(delete, "config.backup-garbage.json", "Unparseable names are never deleted.");
         }
 
-        // ---- #5 Single config owner --------------------------------------------------------------
 
         [TestMethod]
         public void TryUpdate_WithLiveOwner_MutatesOwnerInsteadOfDisk()
@@ -329,7 +323,6 @@ namespace KeyPulse.Tests
             Assert.IsFalse(File.Exists(ConfigStore.ConfigPath), "Load() must stay read-only; the next Save persists the recovery.");
         }
 
-        // ---- #6 IPC handoff ----------------------------------------------------------------------
 
         [TestMethod]
         public void IpcAck_OnlyPositiveWellFormedReplyCountsAsDelivered()
@@ -366,7 +359,6 @@ namespace KeyPulse.Tests
             CollectionAssert.AreEqual(new[] { "C:\\pending.exe" }, Program.TakeStagedAddTargets());
         }
 
-        // ---- #7 Exit handle destruction ----------------------------------------------------------
 
         [TestMethod]
         public void InvalidateAllSessions_BusBusy_LeavesHandlesAlone()

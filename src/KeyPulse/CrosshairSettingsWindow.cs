@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using Avalonia;
@@ -151,7 +151,7 @@ namespace KeyPulse
             }
             var work = screen.WorkingArea;
             Height = Math.Min(Height, Math.Max(MinHeight, work.Height / screen.Scaling - 50));
-            int w = (int)(Width * screen.Scaling), h = (int)((Height + 32) * screen.Scaling); // 32: title bar
+            int w = (int)(Width * screen.Scaling), h = (int)((Height + 32) * screen.Scaling);
             int cx = screen.Bounds.X + screen.Bounds.Width / 2, cy = screen.Bounds.Y + screen.Bounds.Height / 2;
             int left = remembered ? (int)x : cx - w / 2, top = remembered ? (int)y : work.Y + (work.Height - h) / 2;
             var (px, py) = GamingCrosshair.BesideCentre(
@@ -179,13 +179,11 @@ namespace KeyPulse
 
         private static IBrush Brush(string key, string fallback) => ThemeBrushes.Get(key) ?? ScreenBrightnessOverlayWindow.AppBrush(key, fallback);
 
-        // ---- Layout -----------------------------------------------------------------------------------
 
         private Control BuildUi()
         {
             var top = new StackPanel { Spacing = 10, Margin = new Thickness(20, 14, 20, 0) };
 
-            // Header: title, the one big On/Off switch, Reset.
             var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto") };
             var titleStack = new StackPanel { Spacing = 2 };
             titleStack.Children.Add(new TextBlock { Text = "Crosshair", Classes = { "SectionTitle" }, FontSize = 20 });
@@ -225,7 +223,6 @@ namespace KeyPulse
             _fullscreenBanner = Banner(string.Empty, "Got it", GamingCrosshairOverlay.DismissExclusiveFullscreenTip, warning: true, out _fullscreenText);
             top.Children.Add(_fullscreenBanner);
 
-            // Live preview on dark, light and busy backgrounds.
             var previewRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*"), Height = 150 };
             var backgrounds = new IBrush[]
             {
@@ -247,7 +244,7 @@ namespace KeyPulse
             for (int i = 0; i < 3; i++)
             {
                 _previewImages[i] = new Image { Stretch = Stretch.Fill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-                RenderOptions.SetBitmapInterpolationMode(_previewImages[i], BitmapInterpolationMode.None); // zoom shows the real pixels
+                RenderOptions.SetBitmapInterpolationMode(_previewImages[i], BitmapInterpolationMode.None);
                 var cell = new Border
                 {
                     Background = backgrounds[i],
@@ -272,7 +269,6 @@ namespace KeyPulse
             previewFooter.Children.Add(showBtn);
             top.Children.Add(previewFooter);
 
-            // Tab 1: shape and size
             var shapes = new Avalonia.Controls.Primitives.UniformGrid { Columns = GamingCrosshair.Styles.Length };
             foreach (var (style, name) in GamingCrosshair.Styles)
             {
@@ -306,7 +302,6 @@ namespace KeyPulse
                 Row("Black outline", "A thin black border around every line. It keeps the crosshair visible on bright backgrounds. Turn it off for a cleaner, thinner look.", _outlineSwitch),
                 Row("Opacity", "How solid the crosshair is. 100% is fully solid; lower lets the game show through. The lowest is 10%, so it never disappears completely.", SliderWithValue(_opacitySlider, _opacityValue))));
 
-            // Tab 2: colour
             var colourBody = new StackPanel { Spacing = 14 };
             _autoContrastCheck = new CheckBox { Content = "Always use the colour that stands out most" };
             _autoContrastCheck.IsCheckedChanged += (_, _) =>
@@ -334,7 +329,6 @@ namespace KeyPulse
             _hueSlider.ValueChanged += (_, _) =>
             {
                 if (_syncing) return;
-                // Like the size sliders: the label and preview follow at once, the file is written after a short pause.
                 string hex = GamingCrosshair.ToHex(GamingCrosshair.FromHue(_hueSlider.Value));
                 _pendingSliders[_hueSlider] = () => ScreenBrightnessService.SetCrosshairCoreColor(hex);
                 _sliderTimer.Stop();
@@ -350,7 +344,6 @@ namespace KeyPulse
             _hexError = new TextBlock { Classes = { "ErrorText" }, FontSize = 11, IsVisible = false, Text = "Use a colour code like #39FF14." };
             void CommitHex()
             {
-                // Only an edited code counts: just clicking through the box must not turn Automatic colour off.
                 string typed = (_hexBox.Text ?? string.Empty).Trim();
                 if (string.Equals(typed, _hexShown, StringComparison.OrdinalIgnoreCase))
                 {
@@ -378,7 +371,6 @@ namespace KeyPulse
                 Row("Edge colour", "A second colour drawn around the main colour, just inside the black outline. Two colours stay visible on any background. Choose None for a single colour.",
                     SwatchRow(_edgeSwatches, "None", hex => ScreenBrightnessService.SetCrosshairEdgeColor(hex)))));
 
-            // Tab 3: when and where
             var whereBody = new StackPanel { Spacing = 14 };
             _positionScreenRadio = new RadioButton { GroupName = "CrosshairPosition", Content = "Centre of the main screen (recommended)" };
             _positionGameRadio = new RadioButton { GroupName = "CrosshairPosition", Content = "Centre of the game window" };
@@ -427,7 +419,6 @@ namespace KeyPulse
             whereBody.Children.Add(More("More",
                 Row("Position", "The crosshair is always on your main screen (Windows' primary display), never between two screens. \"Game window\" helps when a game runs in a smaller window: the crosshair follows the window's centre while the whole window is on the main screen.", posStack)));
 
-            // Fullscreen help (question 51): honest about what Windows allows.
             whereBody.Children.Add(More("Crosshair not showing in your game?", new TextBlock
             {
                 Text = "Set your game's display mode to \"Windowed Fullscreen\" (also called Borderless). In exclusive \"Fullscreen\" the game takes over the screen and Windows draws nothing on top of it — not this crosshair, not any other overlay — and the only way around that is hooking into the game, which anti-cheat systems (such as Fortnite's) can ban you for. KeyPulse never does that.\n\n" +
@@ -477,7 +468,6 @@ namespace KeyPulse
         {
             var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("142,*") };
             var labelRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 4, 8, 4) };
-            // Level with a one-line control, at the top of a taller one (lists, swatches).
             bool oneLine = control is CheckBox or ToggleSwitch or StackPanel { Orientation: Orientation.Horizontal };
             labelRow.VerticalAlignment = oneLine ? VerticalAlignment.Center : VerticalAlignment.Top;
             labelRow.Children.Add(new TextBlock { Text = label, FontWeight = FontWeight.SemiBold, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, MaxWidth = 116, VerticalAlignment = VerticalAlignment.Center });
@@ -550,7 +540,7 @@ namespace KeyPulse
             var commits = _pendingSliders.Values.ToArray();
             _pendingSliders.Clear();
             foreach (var commit in commits) commit();
-            GamingCrosshairOverlay.Preview(); // from now on the saved look, not the one from the drag
+            GamingCrosshairOverlay.Preview();
         }
 
         /// <summary>Sets a slider from the stored value, unless the user is moving it right now.</summary>
@@ -682,7 +672,6 @@ namespace KeyPulse
         private System.Threading.Tasks.Task<bool> ConfirmAsync(string title, string message, string okText) =>
             ConfirmDialog.ShowAsync(this, title, message, okText);
 
-        // ---- State -> controls ------------------------------------------------------------------------
 
         private void SyncFromSettings()
         {
@@ -716,7 +705,6 @@ namespace KeyPulse
                     MarkSwatch(sw, s.Colors.HasEdge && color == s.Colors.Edge, ToolTip.GetTip(sw) as string ?? string.Empty);
                 if (!_pendingSliders.ContainsKey(_hueSlider))
                 {
-                    // The slider starts at the current colour. White, grey and black have no place on it.
                     if (GamingCrosshair.ToHue(s.Colors.Core) is double hue) _hueSlider.Value = Math.Min(hue, _hueSlider.Maximum);
                 }
                 if (!_pendingSliders.ContainsKey(_hueSlider) && (!_hexBox.IsFocused || _hexBox.Text == _hexShown))
@@ -733,7 +721,6 @@ namespace KeyPulse
                 _positionGameRadio.IsChecked = s.Position == GamingCrosshair.PositionGame;
                 _onlyInGamesCheck.IsChecked = s.OnlyInGames;
 
-                // Options that change nothing right now are greyed out, so it is clear why nothing happens.
                 bool hasLines = s.Style != CrosshairStyle.Dot;
                 SetUsed(_thicknessRow, hasLines);
                 SetUsed(_gapRow, hasLines);
@@ -798,7 +785,6 @@ namespace KeyPulse
             var s = CurrentLook();
             if (_thumbColors != s.Colors)
             {
-                // Shape pictures keep the standard size and thickness, so they stay easy to recognise.
                 _thumbColors = s.Colors;
                 foreach (var (_, style, thumb, _) in _styleTiles) thumb.Source = ToBitmap(GamingCrosshair.Render(style, s.Colors, 2.0));
             }

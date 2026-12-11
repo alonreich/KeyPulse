@@ -213,7 +213,6 @@ namespace KeyPulse
                 FontWeight = FontWeight.Bold,
                 Foreground = AppBrush("AppTextPrimaryBrush", "#F8FAFC")
             });
-            // Shown only when something is wrong (hardware read failed); a healthy window shows just the title.
             _headerStatusText = new TextBlock
             {
                 FontSize = 11,
@@ -222,7 +221,6 @@ namespace KeyPulse
             };
             titleStack.Children.Add(_headerStatusText);
 
-            // F7: visible while Focus Mode has the other screens dimmed.
             _focusModeText = new TextBlock
             {
                 FontSize = 11,
@@ -260,7 +258,6 @@ namespace KeyPulse
                 VerticalAlignment = VerticalAlignment.Center
             };
 
-            // Everything that is not a slider lives behind one gear button.
             var contrastFollowsItem = new MenuItem
             {
                 Header = "Contrast follows brightness",
@@ -410,10 +407,7 @@ namespace KeyPulse
             _masterSlider.AddHandler(InputElement.PointerPressedEvent, (_, _) =>
             {
                 _isUserDraggingMaster = true;
-                // Focus Mode: linked screens snap to the main screen before the drag baselines are read.
                 ScreenBrightnessService.PrepareForMainScreenAdjustment();
-                // After sleep / sign-in the stored virtual levels can be stale or all past a limit, which
-                // made the master slider do nothing until a single-screen slider re-anchored them.
                 ScreenBrightnessService.NormalizeVirtualBaselines();
                 var states = ScreenBrightnessService.GetImmediateCachedStates();
                 var activeScreens = states.Where(s => s.IsConnected).OrderBy(s => s.SlotIndex).ToList();
@@ -653,7 +647,6 @@ namespace KeyPulse
         {
             if (_containersGrid == null) return;
 
-            // Audit #52: cards follow the order the user arranged (drag a card's grip onto another).
             var displayOrder = ScreenBrightnessService.GetDisplayOrder();
             var activeStates = states.Where(s => s.IsConnected)
                 .OrderBy(s => { var i = displayOrder.IndexOf(s.SlotIndex); return i < 0 ? s.SlotIndex : i; })

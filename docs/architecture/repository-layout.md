@@ -11,6 +11,7 @@
 │   ├── Bootstrap.ps1        # Entry script the .cmd wrappers call; builds and runs RepoBuild
 │   ├── DevSandbox.ps1
 │   ├── sentinels.txt
+│   ├── sanitize-allowlist.txt  # Confirmed false alarms of the leak scanner
 │   └── VerifySentinels.ps1
 ├── developer_tools/         # Developer utilities, code analysis tools, logs, and scratch assets
 │   ├── scratch/             # Transient icon previews, test images, and scratch artifacts

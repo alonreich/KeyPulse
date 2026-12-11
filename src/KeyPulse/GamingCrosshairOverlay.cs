@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Runtime.InteropServices;
 using Avalonia.Threading;
 
@@ -56,7 +56,6 @@ namespace KeyPulse
             });
         }
 
-        // ---- Preview ---------------------------------------------------------------------------------------
 
         private static readonly DispatcherTimer PreviewTimer = CreatePreviewTimer();
         private static long _previewStart;
@@ -104,7 +103,6 @@ namespace KeyPulse
             PreviewTimer.Interval = TimeSpan.FromMilliseconds(16);
             byte alpha = GamingCrosshair.PreviewAlpha(PreviewElapsedMs);
             if (alpha == 0) { EndPreview(); return; }
-            // 255 while the crosshair is visible anyway (see Tick): nothing to fade then.
             if (_alpha == 255 && _shownNormally) return;
             _alpha = alpha;
             if (_visible && _mask != null && _hwnd != IntPtr.Zero) Draw(_drawn.Colors, _drawn.Opacity);
@@ -129,7 +127,7 @@ namespace KeyPulse
 
         private static void Tick()
         {
-            if (_stopped) return; // a settings change queued before Stop must not create the window again
+            if (_stopped) return;
             try
             {
                 var s = _live ?? ScreenBrightnessService.GetCrosshairSettings();
@@ -165,7 +163,6 @@ namespace KeyPulse
                 CheckExclusiveFullscreen(exe);
 
                 var (cx, cy, screenHeight) = TargetCentre(fg, game, s.Position);
-                // Size follows the monitor's resolution (not Windows scaling): same share of the screen at 1080p, 1440p, 4K or 8K.
                 double unit = GamingCrosshair.UnitFor(screenHeight, s.Size);
 
                 if (!s.AutoContrast)
@@ -188,7 +185,6 @@ namespace KeyPulse
             }
         }
 
-        // ---- Automatic contrast (the choosing happens on the sampler's own thread) ----------------------
 
         private static void RunSampler(CrosshairColors chosen, int screenHeight)
         {
@@ -222,7 +218,6 @@ namespace KeyPulse
             try
             {
                 var report = System.Threading.Volatile.Read(ref _reported);
-                // A sampler that was stopped or replaced may still report once: ignored.
                 if (report == null || _sampler == null || !ReferenceEquals(report.Item1, _sampler)) return;
                 _autoColors = report.Item2;
                 if (_visible && _mask != null && _hwnd != IntPtr.Zero) Draw(_autoColors, _drawn.Opacity);
@@ -281,7 +276,6 @@ namespace KeyPulse
             return (x, y, primary.Height);
         }
 
-        // ---- Exclusive fullscreen ------------------------------------------------------------------------
 
         private const int QUNS_RUNNING_D3D_FULL_SCREEN = 3;
         private static int _fullscreenTick;
@@ -309,8 +303,6 @@ namespace KeyPulse
                 now = System.IO.Path.GetFileName(exe);
             }
             if (string.Equals(now, ExclusiveFullscreenGame, StringComparison.OrdinalIgnoreCase)) return;
-            // The tip stays (so it can still be read after Alt+Tab) until that same game is seen in front
-            // WITHOUT exclusive fullscreen, another game takes its place, or the user dismisses it.
             if (now == null && (exe == null ||
                 !string.Equals(System.IO.Path.GetFileName(exe), ExclusiveFullscreenGame, StringComparison.OrdinalIgnoreCase))) return;
             ExclusiveFullscreenGame = now;
@@ -351,7 +343,6 @@ namespace KeyPulse
                 _mask = GamingCrosshair.BuildMask(s.Style, unit, color.HasEdge, s.DotSize, s.Thickness, s.Gap, s.Outline);
                 _maskKey = key;
             }
-            // The bitmap's centre point is Size / 2: a pixel centre (odd size) or a pixel corner (even size).
             var pos = (X: cx - _mask!.Size / 2, Y: cy - _mask.Size / 2);
             if (reshaped || _drawn != (color, s.Opacity, _alpha))
             {
@@ -372,15 +363,11 @@ namespace KeyPulse
             }
             else if (fg != _lastForeground)
             {
-                // Re-assert the top position when the foreground window changed.
                 SetWindowPos(_hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
                 _topmostTick = 0;
             }
             else if (fg != IntPtr.Zero && ++_topmostTick >= 4 && (GetWindowLongW(fg, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0)
             {
-                // Fullscreen games often make themselves topmost after starting (or after a resolution change),
-                // which hides the crosshair behind them. Once a second, only while such a window is in front,
-                // put the crosshair back on top. One cheap z-order call, no redraw.
                 _topmostTick = 0;
                 SetWindowPos(_hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
             }
@@ -398,7 +385,6 @@ namespace KeyPulse
             _lastForeground = IntPtr.Zero;
         }
 
-        // ---- Drawing (the DC and bitmap are kept between draws, so a fade creates no GDI objects) -------
 
         private static IntPtr _blitDc;
         private static IntPtr _blitDib;
@@ -423,7 +409,7 @@ namespace KeyPulse
                     {
                         biSize = (uint)sizeof(BITMAPINFOHEADER),
                         biWidth = n,
-                        biHeight = -n, // top-down
+                        biHeight = -n,
                         biPlanes = 1,
                         biBitCount = 32
                     };
@@ -444,7 +430,7 @@ namespace KeyPulse
                 }
                 else
                 {
-                    _drawn = default; // the next tick tries again
+                    _drawn = default;
                     Program.LogDebug("[Crosshair] UpdateLayeredWindow failed, error " + Marshal.GetLastWin32Error());
                 }
             }
@@ -466,7 +452,6 @@ namespace KeyPulse
             _blitSize = 0;
         }
 
-        // ---- Win32 --------------------------------------------------------------------------------------
 
         private const uint WS_POPUP = 0x80000000;
         private const uint WS_EX_LAYERED = 0x00080000;

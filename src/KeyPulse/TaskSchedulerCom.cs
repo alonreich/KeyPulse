@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Runtime.InteropServices;
 
 namespace KeyPulse
@@ -41,7 +41,7 @@ namespace KeyPulse
         [StructLayout(LayoutKind.Explicit, Size = 24)]
         private struct VARIANT
         {
-            [FieldOffset(0)] public ushort vt; // VT_EMPTY = 0: "not supplied"
+            [FieldOffset(0)] public ushort vt;
         }
 
         private static IntPtr Slot(IntPtr comObject, int index) => (*(IntPtr**)comObject)[index];

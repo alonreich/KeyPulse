@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using KeyPulse;
@@ -568,8 +568,6 @@ namespace KeyPulse.Tests
             };
 
             cfg.Screens[0].IsLinkedToNext = true;
-            // Do not depend on how many real monitors the machine has (CI runners have one):
-            // with the hardware feature off, the group is built from the configured screens.
             List<int> group;
             ScreenBrightnessService.ForceActiveForTesting = false;
             try { group = ScreenBrightnessService.GetLinkedSlotGroup(cfg, 0); }

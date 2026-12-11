@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Runtime.InteropServices;
 
 namespace KeyPulse
@@ -69,8 +69,8 @@ namespace KeyPulse
                     int hr = ComActivation.CoCreateInstance(ref clsid, IntPtr.Zero, CLSCTX_ALL, ref iid, out shellWindows);
                     if (hr != 0 || shellWindows == IntPtr.Zero) { error = $"ShellWindows unavailable (hr=0x{hr:X8})"; return null; }
 
-                    var loc = new VARIANT { vt = VT_I4, intVal = 0 }; // CSIDL_DESKTOP
-                    var root = new VARIANT();                         // VT_EMPTY
+                    var loc = new VARIANT { vt = VT_I4, intVal = 0 };
+                    var root = new VARIANT();
                     int hwnd = 0;
                     var find = (delegate* unmanaged[Stdcall]<IntPtr, VARIANT*, VARIANT*, int, int*, int, IntPtr*, int>)Slot(shellWindows, ShellWindows_FindWindowSW);
                     hr = find(shellWindows, &loc, &root, SWC_DESKTOP, &hwnd, SWFO_NEEDDISPATCH, &disp);

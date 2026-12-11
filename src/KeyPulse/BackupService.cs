@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -339,7 +339,6 @@ namespace KeyPulse
             }
             catch (Exception ex)
             {
-                // UX audit #9: technical detail goes to the log; the user gets what to do.
                 Program.LogDebug("Backup export failed: " + ex);
                 error = "The file could not be saved. Choose another folder or free up disk space.";
                 return false;
@@ -358,7 +357,6 @@ namespace KeyPulse
             }
             catch (Exception ex)
             {
-                // QA #6: the "never throws" contract holds even for shapes nobody anticipated.
                 Program.LogDebug("Backup: " + ex); return Failure("That file could not be opened. Close any app using it and try again.");
             }
         }
@@ -509,8 +507,6 @@ namespace KeyPulse
                 return Failure("That looks like an old KeyPulse settings file but contains no shortcuts.");
             }
 
-            // QA #6: an empty (null) row in an old settings copy is skipped and reported, never
-            // dereferenced (that threw out of Inspect and hid the reason behind "Import failed").
             var emptyRows = config.Hotkeys.RemoveAll(h => h == null);
             var unreadable = config.Hotkeys.Count(h => h.TargetUnreadable);
 

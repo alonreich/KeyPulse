@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Text.Json;
 using System.Threading;
@@ -53,11 +53,9 @@ namespace KeyPulse
         private static void SetLoadNotice(string text)
         {
             Interlocked.Exchange(ref _loadNotice, text);
-            // Never on this thread: the caller holds ConfigLock.
             ThreadPool.QueueUserWorkItem(_ => { try { LoadNoticeAvailable?.Invoke(); } catch { } });
         }
 
-        // ---- Reading ------------------------------------------------------------------------------------
 
         private static ScreenBrightnessConfig LoadConfigFromDiskLocked()
         {
@@ -74,8 +72,6 @@ namespace KeyPulse
 
             if (primaryState == ConfigReadState.Locked || backupState == ConfigReadState.Locked)
             {
-                // Another program has the file open. Use the last good copy (or defaults) for now, write nothing,
-                // and look again a little later (see GetLiveConfigLocked).
                 _configReadOnly = true;
                 _nextReadRetryTick = Environment.TickCount64 + 3000;
                 if (!wasReadOnly)
@@ -166,7 +162,6 @@ namespace KeyPulse
             }
         }
 
-        // ---- Writing ------------------------------------------------------------------------------------
 
         /// <summary>Saves and waits for the disk, for callers that must report the real result (import).</summary>
         public static bool SaveConfigNow(ScreenBrightnessConfig config) => SaveConfigCore(config, now: true);
@@ -232,7 +227,6 @@ namespace KeyPulse
                 {
                     if (_pendingSave == null)
                     {
-                        // Cleared under the same lock that queues, so no save can slip in between.
                         _saveDrainRunning = false;
                         return;
                     }
@@ -274,7 +268,7 @@ namespace KeyPulse
             error = string.Empty;
             lock (DiskWriteLock)
             {
-                if (save.Seq < _lastWrittenSeq) return true; // a newer save is already on disk
+                if (save.Seq < _lastWrittenSeq) return true;
                 try
                 {
                     var dir = Path.GetDirectoryName(save.Path)!;

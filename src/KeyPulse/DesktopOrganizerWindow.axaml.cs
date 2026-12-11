@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
@@ -55,7 +55,6 @@ namespace KeyPulse
             }
 
             KeyDown += OnWindowKeyDown;
-            // Coming back after fixing the icon size on the desktop refreshes the banner.
             Activated += (_, _) => RefreshIconSizeStatus();
             DesktopOrganizerService.ProfilesChanged += OnExternalProfilesChanged;
             Closing += (s, e) => SaveWindowGeometry();
@@ -122,7 +121,6 @@ namespace KeyPulse
         {
             try
             {
-                // A maximized window keeps the normal size it had before; a minimized one keeps everything.
                 var state = WindowState;
                 var x = Position.X;
                 var y = Position.Y;
@@ -146,7 +144,6 @@ namespace KeyPulse
             _suppressConfigEvents = true;
             try
             {
-                // "Put icons back" uses the layout that was saved or restored last, so it needs one.
                 var active = _config.Profiles.FirstOrDefault(p => p.Id == _config.ActiveProfileId);
                 if (this.FindControl<CheckBox>("AutoRestoreToggle") is CheckBox autoRestore)
                 {
@@ -280,7 +277,6 @@ namespace KeyPulse
             }
         }
 
-        // ---- Desktop icon size (D1-D4) ------------------------------------------------------------
 
         private const string IconSizeKeysHint =
             "To fix it yourself: click an empty spot on the desktop and press Ctrl+Shift+3 (Medium icons), or right-click the desktop > View > Medium icons. Ctrl + mouse wheel on the desktop changes the size one step per notch.";
@@ -858,7 +854,6 @@ namespace KeyPulse
                 }
                 else
                 {
-                    // The card still holds the new positions: show what is really stored.
                     _loadResult = DesktopOrganizerService.LoadConfigDetailed();
                     _config = _loadResult.Config;
                     RenderProfiles();

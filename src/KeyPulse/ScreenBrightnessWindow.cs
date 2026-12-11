@@ -150,7 +150,6 @@ namespace KeyPulse
         {
             try
             {
-                // A maximized window keeps the normal size it had before; a minimized one keeps everything.
                 var state = WindowState;
                 int tab = _tabs.SelectedIndex;
                 var x = Position.X;
@@ -210,7 +209,6 @@ namespace KeyPulse
         {
             Dispatcher.UIThread.Post(async () =>
             {
-                // Asks the safety question only the first time ever.
                 if (!await ScreenBrightnessService.EnsureEnabledAsync(owner)) return;
 
                 if (_instance == null)
@@ -445,10 +443,7 @@ namespace KeyPulse
             _masterSlider.AddHandler(InputElement.PointerPressedEvent, (_, _) =>
             {
                 _isUserDraggingMaster = true;
-                // Focus Mode: linked screens snap to the main screen before the drag baselines are read.
                 ScreenBrightnessService.PrepareForMainScreenAdjustment();
-                // After sleep / sign-in the stored virtual levels can be stale or all past a limit, which
-                // made the master slider do nothing until a single-screen slider re-anchored them.
                 ScreenBrightnessService.NormalizeVirtualBaselines();
                 var states = ScreenBrightnessService.GetImmediateCachedStates();
                 var activeScreens = states.Where(s => s.IsConnected).OrderBy(s => s.SlotIndex).ToList();
@@ -1028,7 +1023,7 @@ namespace KeyPulse
             live.LockRatio = dh.LockRatio;
             ScreenBrightnessService.SaveConfig(cfg);
             _directHotkeysSignature = ScreenBrightnessListReconciler.ComputeDirectHotkeysSignature(ScreenBrightnessService.LoadConfig());
-            RenderShortcutsTable(); // its label names the screen and the level
+            RenderShortcutsTable();
         }
 
         /// <summary>
@@ -1088,7 +1083,6 @@ namespace KeyPulse
             {
                 var current = ScreenBrightnessService.LoadConfig();
                 if (current.DirectHotkeys.Any(d => d.Id == removed.Id)) return;
-                // Its key may have been given to something else in the meantime.
                 if (BrightnessShortcuts.BuildRows(current).Any(r => ShortcutRules.ContainsCombo(r.Keys, removed.Hotkey))) removed.Hotkey = string.Empty;
                 current.DirectHotkeys.Insert(Math.Min(index, current.DirectHotkeys.Count), removed);
                 ScreenBrightnessService.SaveConfig(current);
@@ -1129,7 +1123,6 @@ namespace KeyPulse
                 Foreground = ScreenBrightnessOverlayWindow.AppBrush("AppTextMutedBrush", "#94A3B8")
             });
 
-            // Only screens that are plugged in, plus the saved one, so an unplugged screen is not silently changed.
             var choices = new List<(int Slot, string Label)> { (-1, "All screens") };
             var connected = ScreenBrightnessService.GetConnectedSlotIndices(cfg);
             foreach (int slot in connected) choices.Add((slot, ScreenBrightnessListReconciler.GetSlotTitle(cfg, slot)));
@@ -1239,9 +1232,6 @@ namespace KeyPulse
                 Opacity = dh.LockRatio ? 0.35 : 1.0,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            // UX audit #10: while a slider is dragged only the label changes; the setting is saved once
-            // on release (keyboard steps still save each step). Saving on every tick wrote the whole
-            // brightness file on the UI thread dozens of times per drag.
             bool directSliderDragging = false;
             void EndDirectSliderDrag()
             {
@@ -1374,7 +1364,7 @@ namespace KeyPulse
         private void AttachHotkeyRecorder(TextBox box, TextBlock errorText, Func<string> savedKeys, Action<string> onCaptured)
         {
             var session = new ShortcutCaptureSession();
-            box.IsReadOnly = true; // keys are recorded, never typed
+            box.IsReadOnly = true;
 
             void ShowSaved() => box.Text = savedKeys();
             void ShowError(string? error)
@@ -1395,7 +1385,6 @@ namespace KeyPulse
                         ShowSaved();
                         return;
                     case ShortcutCaptureKind.Complete:
-                        // A held key repeats: the same shortcut again is not a new choice.
                         var error = result.Text == savedKeys() ? null : BrightnessShortcuts.CheckNewKey(result.Text);
                         ShowError(error == null ? null : $"{result.Text}: {error}");
                         if (error == null && result.Text != savedKeys()) onCaptured(result.Text);
@@ -1404,7 +1393,6 @@ namespace KeyPulse
                 }
             }
 
-            // KeyPulse's own registered keys never arrive as a key press (see HotkeyPressedDuringCapture).
             void OnOwnHotkey(uint mods, uint vk) => Dispatcher.UIThread.Post(() =>
             {
                 if (box.IsFocused && IsActive) Handle(session.KeyDown(vk, mods));
@@ -1435,7 +1423,6 @@ namespace KeyPulse
             box.AttachedToVisualTree += (_, _) => { Activated += OnActivated; Deactivated += OnDeactivated; };
             box.DetachedFromVisualTree += (_, _) => { Stop(); Activated -= OnActivated; Deactivated -= OnDeactivated; };
 
-            // Tunnel: the text box itself would otherwise swallow keys such as Delete and the arrows.
             box.AddHandler(KeyDownEvent, (_, e) =>
             {
                 bool plain = e.KeyModifiers == KeyModifiers.None;
@@ -1444,7 +1431,7 @@ namespace KeyPulse
 
                 if (plain && e.Key == Key.Escape)
                 {
-                    Focus(); // leaving the box puts the saved key back
+                    Focus();
                     return;
                 }
                 if (plain && (e.Key == Key.Delete || e.Key == Key.Back))
@@ -1658,8 +1645,6 @@ namespace KeyPulse
 
         private static void ApplyStepBadgeStyle(Border badge, TextBlock badgeText, ProfileRowView view)
         {
-            // White text needs a strong fill (AppAccentBrush is too light for it in dark mode, and
-            // AppBorderBrush too light in light mode); "not in cycle" is a quiet outlined chip.
             badge.Background = view.IncludeInCycle
                 ? ScreenBrightnessOverlayWindow.AppBrush("AppAccentStrongBrush", "#2563EB")
                 : ScreenBrightnessOverlayWindow.AppBrush("AppPanelBrush", "#182235");
@@ -1933,7 +1918,7 @@ namespace KeyPulse
                 string name = target.Name;
                 bool removed = MutateProfile(profileId, (cfg, profile) => cfg.Profiles.Count > 1 && cfg.Profiles.Remove(profile));
                 if (!removed) return;
-                ScreenBrightnessService.RegisterBrightnessHotkeys(); // frees the deleted preset's key
+                ScreenBrightnessService.RegisterBrightnessHotkeys();
                 ScreenBrightnessService.NotifyStateChanged();
                 RenderProfilesList();
                 SetStatus($"Removed preset \"{name}\".", true);
@@ -2126,7 +2111,6 @@ namespace KeyPulse
                         else if (c.HasValue) t.Contrast = c.Value;
                         return true;
                     });
-                    // The tray menu shows these levels; refresh it once the slider has settled.
                     _trayRefreshTimer.Stop();
                     _trayRefreshTimer.Start();
                 }
@@ -2246,7 +2230,6 @@ namespace KeyPulse
         {
             if (_containersGrid == null) return;
 
-            // Audit #52: cards follow the order the user arranged (drag a card's grip onto another).
             var displayOrder = ScreenBrightnessService.GetDisplayOrder();
             var activeStates = states.Where(s => s.IsConnected)
                 .OrderBy(s => { var i = displayOrder.IndexOf(s.SlotIndex); return i < 0 ? s.SlotIndex : i; })
@@ -2257,7 +2240,7 @@ namespace KeyPulse
             }
 
             int activeCount = Math.Max(1, activeStates.Count);
-            _gapGroup.IsVisible = activeCount > 1; // nothing to keep apart with one screen
+            _gapGroup.IsVisible = activeCount > 1;
             _visibleCardsInOrder = activeStates.Select(s => _containers[s.SlotIndex]).ToList();
             foreach (var v in _visibleCardsInOrder) v.DragHandle.IsVisible = activeCount > 1;
             string configKey = string.Join(",", activeStates.Select(s => $"{s.SlotIndex}:{s.IsConnected}:{s.IsLinkedToNext}"));

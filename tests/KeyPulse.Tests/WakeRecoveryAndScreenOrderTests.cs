@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
@@ -125,12 +125,10 @@ namespace KeyPulse.Tests
             Assert.IsTrue(ScreenBrightnessService.SwapDisplayPositions(0, 2));
             CollectionAssert.AreEqual(new[] { 2, 1, 0 }, ScreenBrightnessService.GetDisplayOrder());
 
-            // Names stay with their monitor.
             var cfg = ScreenBrightnessService.LoadConfig();
             Assert.AreEqual("Screen A", cfg.Screens.First(s => s.SlotIndex == 0).CustomNickname);
             Assert.AreEqual(2, cfg.Screens.First(s => s.SlotIndex == 0).DisplayPosition);
 
-            // Survives a reload from disk.
             ScreenBrightnessService.InvalidateConfigCache();
             CollectionAssert.AreEqual(new[] { 2, 1, 0 }, ScreenBrightnessService.GetDisplayOrder());
         }
@@ -138,8 +136,8 @@ namespace KeyPulse.Tests
         [TestMethod]
         public void SwapDisplayPositions_KeepsLinksBetweenPositions()
         {
-            ScreenBrightnessService.SetScreenLinkedToNext(0, true); // link between the 1st and 2nd card
-            Assert.IsTrue(ScreenBrightnessService.SwapDisplayPositions(0, 2)); // order: C, B, A
+            ScreenBrightnessService.SetScreenLinkedToNext(0, true);
+            Assert.IsTrue(ScreenBrightnessService.SwapDisplayPositions(0, 2));
 
             var cfg = ScreenBrightnessService.LoadConfig();
             Assert.IsTrue(cfg.Screens.First(s => s.SlotIndex == 2).IsLinkedToNext, "The first card (now C) keeps the link to its right.");

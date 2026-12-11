@@ -774,7 +774,6 @@ class Program
     /// </summary>
     public static void ReleaseSingleInstanceLock()
     {
-        // Every hard exit passes through here; queued settings must reach disk first.
         try { ConfigStore.Flush(); } catch { }
         try { ScreenBrightnessService.FlushConfigToDisk(); } catch { }
 
@@ -893,8 +892,6 @@ class Program
         return state;
     }
 
-    // Task Scheduler 2.0 through TaskSchedulerCom (vtable calls, NativeAOT-safe). Every caller keeps
-    // schtasks.exe as the fallback.
     private static bool TryGetAdminTaskViaCom(out string? xml, out bool isEnabled, out bool notFound)
     {
         var ok = TaskSchedulerCom.TryGetTask(AdminTaskName, out xml, out isEnabled, out notFound, out var error);
@@ -1581,9 +1578,6 @@ class Program
         var asm = Assembly.GetExecutingAssembly();
         var resources = asm.GetManifestResourceNames();
 
-        // The fast path is keyed to THIS build's embedded libraries. Existence alone is not enough:
-        // an update that ships a new SkiaSharp/Avalonia would otherwise load the previous build's
-        // DLLs (ABI mismatch, crash at startup), and a damaged DLL would never be repaired.
         var fingerprint = BuildNativeLibFingerprint(asm, resources);
         var fingerprintPath = Path.Combine(outDir, NativeLibFingerprintFileName);
         if (IsNativeLibFastPathValid(outDir, fingerprintPath, fingerprint))

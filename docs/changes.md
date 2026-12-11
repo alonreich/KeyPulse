@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+### Release preparation (all `.cs` files, `README.md`, `build/sanitize-allowlist.txt`, tests, docs)
+- `//` and `/* */` comments removed with `developer_tools\Find_and_Remove_Comments.py`; a Roslyn token comparison of all files showed no code change. `GamingModeMenu_IsAlwaysThereAndShort` and `Audit12To20_UiGuards` no longer look for comment text.
+- New `build/sanitize-allowlist.txt` with one rule: an OKLab matrix coefficient in `CrosshairContrast.cs` is reported as a phone number.
+- README: three Settings tabs, crosshair, media keys, tray click.
+
 ### Settings overhaul (38 items) and media-key recording (new `ShortcutCapture.cs`, `ConfirmDialog.cs`, `ScreenBrightnessService.Persistence.cs`, `SettingsSearchIndex.cs`, `SettingsOverhaulTests.cs`; brightness, crosshair, organizer, main window, backup and tray code)
 - Media keys: Razer-style keyboards send Play/Pause from a second HID device, so held Ctrl / Alt keep auto-repeating and their `KeyDown` overwrote the finished combination. `ShortcutCaptureSession` now drives both recorders. Reproduced and checked with injected keys in Dev Mode, not on the physical keyboard.
 - `HotkeyManager`: `HotkeyPressedDuringCapture` replaces running the action during capture; `Register(owner)` + `DescribeOwnerInKeyPulse`; `ApplyConflictHint` names the KeyPulse owner.

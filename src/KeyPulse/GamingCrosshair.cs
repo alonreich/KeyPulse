@@ -75,7 +75,6 @@ namespace KeyPulse
                 uint pb = (b * core + eb * edge + fb * frame) / 255;
                 if (opacity < 1.0)
                 {
-                    // Premultiplied: colour channels and alpha are faded by the same opacity.
                     a = (uint)Math.Round(a * opacity);
                     pr = (uint)Math.Round(pr * opacity);
                     pg = (uint)Math.Round(pg * opacity);
@@ -115,10 +114,7 @@ namespace KeyPulse
         public static CrosshairColors ParseColors(string? coreHex, string? edgeHex) =>
             new(ParseColor(coreHex), TryParseHex(edgeHex, out var edge) ? edge : 0);
 
-        // ---- Size scales (percent sliders) --------------------------------------------------------------
 
-        // Every slider runs 1-100 %. The pairs below are (percent, factor): straight lines in between, and the
-        // points are exactly the old fixed steps, so settings from before the sliders look the same as they did.
         public const int DefaultSizePercent = 67;
         public const int DefaultDotSize = 77;
         public const int DefaultThickness = 60;
@@ -161,14 +157,12 @@ namespace KeyPulse
         private const double OldSmallestDot = 0.40;
         private const double OldThinnestLine = 0.50;
 
-        // Settings from before the percent sliders.
         public static int SizePercentFromName(string? name) => SizePercent(ParseSize(name));
         public static int SizePercent(CrosshairSize size) => size switch { CrosshairSize.Small => 44, CrosshairSize.Large => 100, _ => DefaultSizePercent };
         public static int DotPercentFromStep(int step) => step is < 1 or > 10 ? DefaultDotSize : DotPoints[step].Percent;
         public static int ThicknessPercentFromStep(int step) => step is < 1 or > 5 ? DefaultThickness : ThicknessPoints[step].Percent;
         public static int GapPercentFromStep(int step) => step is < 1 or > 5 ? DefaultGap : GapPoints[step].Percent;
 
-        // ---- Opacity, position ----------------------------------------------------------------------------
 
         /// <summary>Lowest opacity: below this the crosshair is practically invisible and looks broken.</summary>
         public const int MinOpacity = 10;
@@ -254,7 +248,6 @@ namespace KeyPulse
             return 0xFF000000 | (uint)Math.Round(r * 255) << 16 | (uint)Math.Round(g * 255) << 8 | (uint)Math.Round(b * 255);
         }
 
-        // ---- Size ---------------------------------------------------------------------------------------
 
         /// <summary>
         /// Pixels per design unit for the Standard size on a 1080-line screen. The styles are designed in
@@ -280,7 +273,6 @@ namespace KeyPulse
         private const double MinUnit = 0.3;
         private const double MaxUnit = 24.0;
 
-        // ---- Shapes -----------------------------------------------------------------------------------
 
         private enum ShapeKind { Rect, Segment, Ring, Disc }
 
@@ -351,10 +343,9 @@ namespace KeyPulse
         {
             double line = SnapNear(Math.Max(1.0, unit * thicknessScale), 0);
             lineAlpha = Faintness(thicknessScale, Math.Min(1.0 / unit, 0.5));
-            // Up to 1.75 px a line keeps a full middle pixel; spread over two it would look darker than a thinner one.
             int t = line < 1.75 ? 1 : (int)Math.Round(line, MidpointRounding.AwayFromZero);
             double h = line / 2.0;
-            double Snap(double units) => SnapNear(units * unit, t / 2.0); // pixel grid lines sit at t / 2 + whole numbers
+            double Snap(double units) => SnapNear(units * unit, t / 2.0);
             var list = new List<Shape>();
 
             void Rect(double x0, double y0, double x1, double y1) => list.Add(new Shape(ShapeKind.Rect, x0, y0, x1, y1, 0));
@@ -363,15 +354,12 @@ namespace KeyPulse
             double dotRadius = dotBase * unit * dotScale;
             if (style == CrosshairStyle.Dot)
             {
-                // No lines to line up with: take the centring that suits the dot, and a real middle pixel for tiny ones.
                 t = dotRadius < 1.2 ? 1 : (int)Math.Round(2 * dotRadius, MidpointRounding.AwayFromZero);
             }
-            // Smallest dot that still shows its colour: one pixel, or 2 x 2 when the centre is a pixel corner.
             double smallestRadius = t % 2 == 0 ? 1.0 : 0.62;
             dotAlpha = Faintness(dotScale, Math.Min(smallestRadius / (dotBase * unit), 0.5));
             void CentreDot() => list.Add(new Shape(ShapeKind.Disc, 0, 0, 0, 0, Math.Max(smallestRadius, dotRadius), IsDot: true));
 
-            // The gap moves the lines out (or in) from the centre; their length stays the same.
             double g = gapScale;
             void Cross(double fromUnits, double toUnits)
             {
@@ -408,14 +396,12 @@ namespace KeyPulse
                 }
                 case CrosshairStyle.BracketsDot:
                 {
-                    // Corners 5.5 units out (moved by the gap), each arm 3 units long.
                     double outer = Snap(2.5 * g + 3);
                     double edge = outer - line;
                     double inner = Math.Min(edge, Snap(2.5 * g));
                     foreach (var sx in new[] { -1, 1 })
                         foreach (var sy in new[] { -1, 1 })
                         {
-                            // Horizontal and vertical arm of the corner.
                             double x0 = sx > 0 ? inner : -outer, x1 = sx > 0 ? outer : -inner;
                             double y0 = sy > 0 ? edge : -outer, y1 = sy > 0 ? outer : -edge;
                             Rect(x0, y0, x1, y1);
@@ -485,8 +471,6 @@ namespace KeyPulse
             {
                 for (int px = 0; px < size; px++)
                 {
-                    // Coverage from the distance to the pixel centre: exact for straight edges and smooth for round
-                    // ones, so even a hundredth of a pixel shows. Where shapes overlap the stronger one wins.
                     double x = px + 0.5 - origin, y = py + 0.5 - origin;
                     double core = 0, inner = 0, any = 0;
                     foreach (var s in shapes)
@@ -513,7 +497,6 @@ namespace KeyPulse
         /// <summary>Edge colour width inside a two-tone frame: a third, at least 1 px, always leaving at least 1 px of black.</summary>
         public static int EdgeWidth(int frameWidth) => Math.Clamp((int)Math.Round(frameWidth / 3.0, MidpointRounding.AwayFromZero), 1, Math.Max(1, frameWidth - 1));
 
-        // ---- Games -------------------------------------------------------------------------------------
 
         private static readonly HashSet<string> NotGames = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -562,7 +545,6 @@ namespace KeyPulse
             return (primary.Left + primary.Width / 2, primary.Top + primary.Height / 2);
         }
 
-        // ---- Preview on the gaming screen ----------------------------------------------------------------
 
         public const double PreviewSolidMs = 5000;
         public const double PreviewEndMs = 7000;

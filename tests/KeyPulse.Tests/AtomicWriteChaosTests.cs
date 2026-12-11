@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -50,7 +50,6 @@ namespace KeyPulse.Tests
         {
             Assert.IsTrue(ConfigStore.Save(OneShortcut(@"C:\Before"), out var err), err);
 
-            // What a process killed between "write temp" and "replace" leaves behind.
             var orphan = Path.Combine(_sandbox!, $"config.json.{Guid.NewGuid():N}.tmp");
             File.WriteAllText(orphan, "{ \"Hotkeys\": [ { \"Id\": \"half");
 
