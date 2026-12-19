@@ -1,4 +1,3 @@
-# Shared CI: the same file in every project. Edit it only in Sanitization/docs/ci, then run developer_tools/Sync-Projects.ps1.
 name: Leak check
 
 on:
@@ -9,6 +8,9 @@ on:
 
 permissions:
   contents: read
+
+env:
+  SHARED_FROM: "Sanitization/docs/ci: the same file in every project; edit it only there, then run developer_tools/Sync-Projects.ps1"
 
 concurrency:
   group: leak-check-${{ github.ref }}

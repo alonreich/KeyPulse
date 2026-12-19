@@ -21,7 +21,7 @@ internal static class TestGate
 
     public static bool Run(Context ctx, Log log, string title)
     {
-        if (ctx.Config.Checks.Count == 0 || Find(ctx.Root) is not { } exe) return false;
+        if (Step.Ci || ctx.Config.Checks.Count == 0 || Find(ctx.Root) is not { } exe) return false;
         log.Info("[TESTS] Running the checks through test-gate: a small overlay on the second screen with Pause and Stop.");
         var args = new List<string> { "run", ctx.Root };
         if (!ctx.Dev) args.Add("--release");
