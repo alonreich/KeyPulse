@@ -28,7 +28,7 @@
   "outputs": ["compiled/KeyPulse.exe"],
   "assets": ["compiled/KeyPulse.exe"],
   "sign": { "thumbprintFiles": ["src/KeyPulse/AuthenticodeVerifier.cs"] },
-  "release": { "publish": "local", "keep": 5 },
+  "release": { "publish": "local", "keep": 10 },
   "devRun": {
     "project": "src/KeyPulse/KeyPulse.csproj",
     "exe": "KeyPulse.exe",

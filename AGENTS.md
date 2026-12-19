@@ -4,7 +4,7 @@
 
 - **Read first:** `docs/index.md`, then only the files it sends you to.
 - **Changelog:** users: `docs/CHANGELOG.md`. Developers: `docs/changes.md`. Both under `## [Unreleased]`.
-- **Test:** `dotnet test tests/KeyPulse.Tests`
+- **Test:** `.\developer_tools\Run_Tests.cmd`
 - **Private data:** `..\Projects_Sensitive_Data\KeyPulse\`
 - Signing keys stay in the Windows certificate store.
 
@@ -14,13 +14,37 @@
 1. **Look.** Run `git status`. Files already changed are not yours. Leave them alone.
 2. **Read.** The "Read first" doc above, then only the docs your task needs. Search long files, do not read them whole.
 3. **Change the code.** Write no comments in it.
-4. **Docs.** Fix every doc your change made wrong. Add to the top of the changelog: one simple line for users (they see it as "what is new" in the release and the update window) and one technical line for developers.
-5. **Remove comments.** Run `.\developer_tools\Find_and_Remove_Comments.cmd` and read the list. Then run `"y" | .\developer_tools\Find_and_Remove_Comments.cmd`. Lines have moved: read a file again before you edit it again.
-6. **Test. Always, after every code change.** New feature or bug fix = add a test for it. A test fails? Fix the cause, then repeat steps 4 to 6. Never skip, delete or weaken a test.
+4. **Docs and changelog.** Fix every doc your change made wrong. Then add your lines under `## Unreleased` in `docs/CHANGELOG.md` (format below).
+5. **Clean comments and spacing.** First look, change nothing: `.\developer_tools\Find_and_Remove_Comments.cmd preview --ai`. Read every line it would remove. One of them matters (a false alarm)? Do not apply: tell the user which line and why. All fine? Apply: `"y" | .\developer_tools\Find_and_Remove_Comments.cmd`. Lines have moved: read a file again before you edit it again.
+6. **Test. Always, after every code change.** Only with `.\developer_tools\Run_Tests.cmd`, never `dotnet test`, `pytest`, `npm test` or a test file directly: it runs every check of the project behind a small overlay on the user's second screen. New feature or bug fix = add a test for it. A test fails? Fix the cause, then repeat steps 4 to 6. Never skip, delete or weaken a test. What the exit code means:
+   - `0` passed. `1` failed: the FAILED lines say which test and why.
+   - `5` **the tests are paused by the user** (they are probably playing a game) **or still running** after 8 minutes: the `PAUSED` or `WAITING` line says which. Start no other test or build. Work on what needs no tests, then run `.\developer_tools\Run_Tests.cmd wait`.
+   - `4` **the user pressed Stop.** Run no tests and no builds for the rest of the session unless the user says so. Finish the work without them. In your final message, list "Tests NOT run yet" as pending, by project. When the user says "run the tests": `.\developer_tools\Run_Tests.cmd allow`, then `.\developer_tools\Run_Tests.cmd`.
 7. **Leak check.** Run `.\developer_tools\Sanitize_Check.cmd`. Real leak = remove it. False alarm = leave the code alone and add a line to `build/sanitize-allowlist.txt`. Already committed, or not sure = ask the user.
 8. **Commit and push to `main`.** No need to ask when steps 4 to 7 are clean. Only your own files. Pull request only if `main` is protected. GitHub has commits you do not have and they do not merge cleanly? Stop and tell the user.
 
 Only docs changed? Skip steps 5 and 6.
+
+## Changelog: `docs/CHANGELOG.md`
+
+People who use the app read `### What's new for you` in the release and in the app's update window. Write it for them:
+
+```
+## Unreleased
+
+### What's new for you
+- The window now remembers its size and place.
+- Fixed: the app no longer freezes when the network drops.
+
+### Technical
+- MainWindow saves Bounds to settings.json; NetworkWatcher cancels pending requests on disconnect.
+```
+
+- One change = one line. No line breaks inside a line.
+- Plain words a person who does not code understands. Say what they notice, not how it works. No file names, class names or jargon.
+- Start with what they get. A fix starts with "Fixed:".
+- Developer details go only under `### Technical`, also one line each.
+- Never write a version or date heading: the release adds it.
 
 ## Private data
 
@@ -32,7 +56,7 @@ Only docs changed? Skip steps 5 and 6.
 
 ## Ask the user first
 
-Public release (`.\build.cmd`; use `.\dev_build.cmd` for a local build), deleting files, undoing work or rewriting history in git, force push, `ai-sanitize fix --all`.
+Public release (`.\build.cmd`; use `.\dev_build.cmd` for a local build; a release keeps the newest 10 releases and deletes older ones with their tags), deleting files, undoing work or rewriting history in git, force push, `ai-sanitize fix --all`.
 
 ## Never
 

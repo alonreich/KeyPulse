@@ -10,6 +10,9 @@ internal static class Program
     {
         bool dev = args.Contains("--dev", StringComparer.OrdinalIgnoreCase);
         bool devRun = args.Contains("--dev-run", StringComparer.OrdinalIgnoreCase);
+        bool checksOnly = args.Contains("--checks", StringComparer.OrdinalIgnoreCase);
+        dev |= checksOnly;
+        Step.Ci = checksOnly;
         try { Console.OutputEncoding = Encoding.UTF8; } catch (IOException) { }
         string root = FindRoot();
         Environment.CurrentDirectory = root;
@@ -24,7 +27,7 @@ internal static class Program
         int exit;
         try
         {
-            exit = dev ? DevBuild(ctx, log) : OfficialRelease(ctx, log);
+            exit = checksOnly ? ChecksOnly(ctx, log) : dev ? DevBuild(ctx, log) : OfficialRelease(ctx, log);
         }
         catch (BlockedException b)
         {
@@ -74,8 +77,17 @@ internal static class Program
         return 0;
     }
 
+    private static int ChecksOnly(Context ctx, Log log)
+    {
+        log.Section($"{ctx.Config.Name}: CHECKS ONLY (CI: tests and checks of build\\app.json; nothing is built or published)");
+        RunChecks(ctx, log, "CHECKS FAILED");
+        log.Section("SUCCESS: every check passed.");
+        return 0;
+    }
+
     private static void RunChecks(Context ctx, Log log, string title)
     {
+        if (TestGate.Run(ctx, log, title)) return;
         try { Steps.Run(ctx.Config.Checks, ctx, log); }
         catch (StepFailed f) { throw new BlockedException(title, [f.Message, "Fix the failing check (scroll up for the first error), then run again."]); }
     }

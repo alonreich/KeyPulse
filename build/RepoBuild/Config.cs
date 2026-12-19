@@ -5,7 +5,8 @@ namespace RepoBuild;
 internal sealed record Step(JsonElement Raw)
 {
     public string When => Raw.TryGetProperty("when", out JsonElement w) ? w.GetString() ?? "always" : "always";
-    public bool Applies(bool dev, bool devRun = false) => When switch { "dev" => dev && !devRun, "release" => !dev, "devrun" => devRun, _ => !devRun };
+    public static bool Ci { get; set; }
+    public bool Applies(bool dev, bool devRun = false) => When switch { "dev" => dev && !devRun, "release" => !dev, "devrun" => devRun, "ci" => Ci, "local" => !Ci && !devRun, _ => !devRun };
 }
 
 internal sealed record VersionFile(string Path, string[] XmlTags, bool Manifest, string? Regex, string? Format);
@@ -30,7 +31,7 @@ internal sealed class Config
     public required List<string> Assets { get; init; }
     public required List<string> ThumbprintFiles { get; init; }
     public required string Publish { get; init; }
-    public int Keep { get; init; } = 5;
+    public int Keep { get; init; } = 10;
     public required List<string> RequiredChecks { get; init; }
     public required List<string> ReleaseFiles { get; init; }
     public DevRunConfig? DevRun { get; init; }
@@ -87,7 +88,7 @@ internal sealed class Config
             Assets = r.TryGetProperty("assets", out _) ? Strings(r, "assets") : outputs,
             ThumbprintFiles = Strings(sign, "thumbprintFiles"),
             Publish = Str(release, "publish") ?? "local",
-            Keep = release.ValueKind == JsonValueKind.Object && release.TryGetProperty("keep", out JsonElement k) ? k.GetInt32() : 5,
+            Keep = release.ValueKind == JsonValueKind.Object && release.TryGetProperty("keep", out JsonElement k) ? k.GetInt32() : 10,
             RequiredChecks = Strings(release, "requiredChecks"),
             ReleaseFiles = Strings(release, "files"),
             DevRun = devRun,

@@ -5,6 +5,7 @@
 ## [Unreleased]
 
 ### Agent rules and developer tools
+- Unified workflow: shared `build/RepoBuild` (`--checks` CI mode, `when: "ci"`/`"local"` steps, releases keep the newest 10 and delete older releases and tags), tests through `developer_tools\Run_Tests.cmd` (shared test overlay), shared `.github/workflows/leak-check.yml`; `Pull_Code_files.py` removed.
 - Shared build tool `build/RepoBuild` updated to the merged master copy kept in the Sanitization project; Dependabot proposes package updates once a month; commits and pushes run the shared leak check.
 - Agent rules: `AGENTS.md` now holds the shared order of work (docs, changelog, comments, tests, leak check, commit); new `developer_tools\Find_and_Remove_Comments.cmd` and `Sanitize_Check.cmd` run the shared native tools.
 

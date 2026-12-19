@@ -162,6 +162,7 @@ internal static class Release
             .Replace("{tag}", plan.Tag, StringComparison.Ordinal).Replace("{sha}", sha, StringComparison.Ordinal)).ToList();
         log.Info($"[PUBLISH] Publishing {plan.Tag} from this PC ({Path.GetFileName(args.FirstOrDefault(a => a.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase)) ?? cmd[0])})...");
         if (Cli.Stream(cmd[0], args, log, ctx.Root) != 0) { log.Error("ERROR: [PUBLISH] The publish script failed (see above)."); return false; }
+        Prune(ctx.Config.Keep, log);
         return true;
     }
 
@@ -207,24 +208,33 @@ internal static class Release
 
     private static void Prune(int keep, Log log)
     {
-        (int code, string json) = Cli.Capture("gh", "release", "list", "--limit", "200", "--json", "tagName,isDraft,isPrerelease,publishedAt");
+        (int code, string json) = Cli.Capture("gh", "release", "list", "--limit", "500", "--json", "tagName,isDraft,publishedAt");
         if (code != 0) { log.Warn("[RETENTION] Could not list releases; nothing pruned."); return; }
         using JsonDocument doc = JsonDocument.Parse(json);
-        List<string> old = doc.RootElement.EnumerateArray()
+        List<string> published = doc.RootElement.EnumerateArray()
             .Where(r => !r.GetProperty("isDraft").GetBoolean())
             .OrderByDescending(r => r.GetProperty("publishedAt").GetString(), StringComparer.Ordinal)
-            .Skip(keep).Select(r => r.GetProperty("tagName").GetString()!).ToList();
-        foreach (string tag in old)
-        {
-            (int vc, string view) = Cli.Capture("gh", "release", "view", tag, "--json", "assets");
-            if (vc != 0) continue;
-            using JsonDocument assets = JsonDocument.Parse(view);
-            foreach (JsonElement a in assets.RootElement.GetProperty("assets").EnumerateArray())
+            .Select(r => r.GetProperty("tagName").GetString()!).ToList();
+        var kept = new HashSet<string>(published.Take(keep), StringComparer.Ordinal);
+        foreach (string tag in published.Skip(keep))
+            if (Cli.Capture("gh", "release", "delete", tag, "--yes", "--cleanup-tag").Exit == 0)
             {
-                string name = a.GetProperty("name").GetString()!;
-                if (Cli.Capture("gh", "release", "delete-asset", tag, name, "--yes").Exit == 0)
-                    log.Info($"[RETENTION] {tag}: removed the old download {name} (the release page, notes and tag stay).");
+                Cli.Git("tag", "-d", tag);
+                log.Info($"[RETENTION] {tag}: old release deleted with its downloads and its tag (the newest {keep} stay).");
             }
+            else log.Warn($"[RETENTION] {tag}: the old release could not be deleted.");
+        List<string> versionTags = [.. Cli.Git("for-each-ref", "--sort=-creatordate", "--format=%(refname:short)", "refs/tags").Out
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(t => t.Length > 1 && t[0] == 'v' && char.IsAsciiDigit(t[1]))];
+        foreach (string tag in versionTags.Skip(keep).Where(t => !kept.Contains(t)))
+        {
+            if (Cli.Git("push", "origin", "--delete", "refs/tags/" + tag).Exit != 0 && Cli.Git("ls-remote", "--tags", "origin", "refs/tags/" + tag).Out.Length > 0)
+            {
+                log.Warn($"[RETENTION] {tag}: the old tag could not be deleted on GitHub.");
+                continue;
+            }
+            Cli.Git("tag", "-d", tag);
+            log.Info($"[RETENTION] {tag}: old version tag without a kept release deleted.");
         }
     }
 }

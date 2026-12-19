@@ -10,7 +10,7 @@ if not defined EXE (
   goto :done
 )
 pushd "%~dp0.." || exit /b 1
-"%EXE%"
+"%EXE%" %*
 set "RESULT=%ERRORLEVEL%"
 popd
 :done
