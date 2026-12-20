@@ -21,7 +21,7 @@ internal static class Release
         var problems = new List<string>();
         log.Info("[RELEASE] Checking that this release can be published exactly...");
         if (Cli.FindOnPath("git.exe") is null) throw new BlockedException("RELEASE BLOCKED - git is missing", ["git is not on PATH. Fix: winget install Git.Git"]);
-        (int sc, string status) = Cli.Git("status", "--porcelain", "--untracked-files=normal");
+        (int sc, string status) = Cli.Git("status", "--porcelain", "--untracked-files=normal", "--", ".", ":(exclude)developer_tools/test-window.json");
         if (sc != 0) problems.Add("`git status` failed - is this a git checkout?");
         else if (status.Length > 0)
             problems.Add("The working tree has uncommitted or untracked files. Commit (or remove) them first:\n" + string.Join("\n", status.Split('\n').Take(15)));
@@ -115,10 +115,16 @@ internal static class Release
         log.Info($"[RELEASE] Committed the version stamp and tagged {plan.Tag} (local only until the build succeeds).");
     }
 
+    public const string WindowSettings = "developer_tools/test-window.json";
+
     public static void Undo(Plan plan, Log log)
     {
         Cli.Git("tag", "-d", plan.Tag);
-        if (Cli.Git("reset", "--hard", "--quiet", plan.BaseSha).Exit == 0)
+        string window = Path.Combine(Cli.Git("rev-parse", "--show-toplevel").Out, WindowSettings);
+        string? kept = File.Exists(window) ? File.ReadAllText(window) : null;
+        bool reset = Cli.Git("reset", "--hard", "--quiet", plan.BaseSha).Exit == 0;
+        if (kept is not null) File.WriteAllText(window, kept);
+        if (reset)
             log.Warn($"[RELEASE] Undone: back at the starting commit, tag {plan.Tag} removed. Nothing was published.");
         else
             log.Warn("[RELEASE] Could not return to the starting commit; check `git status` and `git tag`.");
@@ -126,7 +132,7 @@ internal static class Release
 
     public static bool TreeClean(Log log)
     {
-        (int code, string status) = Cli.Git("status", "--porcelain", "--untracked-files=normal");
+        (int code, string status) = Cli.Git("status", "--porcelain", "--untracked-files=normal", "--", ".", ":(exclude)developer_tools/test-window.json");
         if (code == 0 && status.Length == 0) return true;
         log.Error("ERROR: the build changed files that git tracks, so the binary would not match the tagged source:");
         foreach (string line in status.Split('\n').Take(15)) log.Error("    " + line);

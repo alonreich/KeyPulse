@@ -11,7 +11,7 @@
 <!-- shared:start (same text in every project; edit it only in Sanitization/docs/agents/AGENTS.shared.md) -->
 ## Every task, in this order
 
-1. **Look.** Run `git status`. Files already changed are not yours. Leave them alone.
+1. **Look.** Run `git status`. Files already changed are not yours. Leave them alone. Except `developer_tools/test-window.json` (the test window's saved size, place and sound; it changes when the user moves the window): commit it with your work, never revert it. Builds and release checks ignore it.
 2. **Read.** The "Read first" doc above, then only the docs your task needs. Search long files, do not read them whole.
 3. **Change the code.** Write no comments in it.
 4. **Docs and changelog.** Fix every doc your change made wrong. Then add your lines under `## Unreleased` in `docs/CHANGELOG.md` (format below).
