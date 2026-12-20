@@ -11,7 +11,7 @@ internal sealed record Step(JsonElement Raw)
 
 internal sealed record VersionFile(string Path, string[] XmlTags, bool Manifest, string? Regex, string? Format);
 
-internal sealed record DevRunConfig(string Project, string Exe, string Configuration, string[] Args, Dictionary<string, string> Env, string Home, bool Wait);
+internal sealed record DevRunConfig(string? Project, string? Exe, string Configuration, string[] Args, Dictionary<string, string> Env, string Home, bool Wait, string[] Command);
 
 internal sealed class Config
 {
@@ -60,8 +60,8 @@ internal sealed class Config
             var env = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             if (d.TryGetProperty("env", out JsonElement e))
                 foreach (JsonProperty p in e.EnumerateObject()) env[p.Name] = p.Value.GetString() ?? string.Empty;
-            devRun = new DevRunConfig(Str(d, "project")!, Str(d, "exe")!, Str(d, "configuration") ?? "Debug", Strings(d, "args").ToArray(), env,
-                Str(d, "home") ?? "%LOCALAPPDATA%\\" + (Str(r, "name") ?? "App").Replace(" ", string.Empty) + "_DEV", !d.TryGetProperty("wait", out JsonElement wt) || wt.GetBoolean());
+            devRun = new DevRunConfig(Str(d, "project"), Str(d, "exe"), Str(d, "configuration") ?? "Debug", Strings(d, "args").ToArray(), env,
+                Str(d, "home") ?? "%LOCALAPPDATA%\\" + (Str(r, "name") ?? "App").Replace(" ", string.Empty) + "_DEV", !d.TryGetProperty("wait", out JsonElement wt) || wt.GetBoolean(), Strings(d, "run").ToArray());
         }
         var files = new List<VersionFile>();
         if (version.ValueKind == JsonValueKind.Object && version.TryGetProperty("files", out JsonElement vf))

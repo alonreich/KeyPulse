@@ -5,13 +5,22 @@ namespace RepoBuild;
 
 internal static class Versioning
 {
-    public static string Release(string scheme, DateTime utc, string? current = null) => scheme switch
+    public static string Release(string scheme, DateTime local, IEnumerable<string> tags)
     {
-        "short" => string.Create(CultureInfo.InvariantCulture, $"{utc.Year % 100}.{utc.Month}.{utc.Day * 100 + utc.Hour}.0"),
-        "patch" => Bump(current),
-        "day" => string.Create(CultureInfo.InvariantCulture, $"{utc.Year % 100}.{utc.Month}.{utc.Day}"),
-        _ => utc.ToString("yyyy.MM.dd.HHmm", CultureInfo.InvariantCulture),
-    };
+        try { return CalVer.Next(scheme, local, tags); }
+        catch (InvalidOperationException e) { throw new BlockedException("RELEASE BLOCKED - no free version number today", [e.Message]); }
+    }
+
+    public static List<string> ExistingTags()
+    {
+        var tags = Cli.Git("tag", "--list").Out.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+        foreach (string line in Cli.Git("ls-remote", "--tags", "origin").Out.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            int i = line.IndexOf("refs/tags/", StringComparison.Ordinal);
+            if (i >= 0) tags.Add(line[(i + 10)..].Replace("^{}", string.Empty, StringComparison.Ordinal).Trim());
+        }
+        return tags;
+    }
 
     public static string Dev(string scheme, DateTime utc) => scheme switch
     {
@@ -19,13 +28,6 @@ internal static class Versioning
         "patch" => string.Create(CultureInfo.InvariantCulture, $"0.{utc.Year % 100 * 100 + utc.Month}.{utc.Day * 100 + utc.Hour}"),
         _ => string.Create(CultureInfo.InvariantCulture, $"0.{utc.Year % 100 * 100 + utc.Month}.{utc.Day * 100 + utc.Hour}.{utc.Minute}"),
     };
-
-    private static string Bump(string? current)
-    {
-        if (current is null || !Version.TryParse(current.Split('-')[0], out Version? v))
-            throw new BlockedException("RELEASE BLOCKED - the current version could not be read", ["The first version file in build/app.json must hold a version like 3.1.0."]);
-        return string.Create(CultureInfo.InvariantCulture, $"{v.Major}.{Math.Max(0, v.Minor)}.{Math.Max(0, v.Build) + 1}");
-    }
 
     public static string? ReadCurrent(Config cfg, string root)
     {
@@ -53,7 +55,7 @@ internal static class Versioning
         if (v.Major == 0) return Math.Max(1, v.Build * 100 + Math.Max(0, v.Revision));
         int year = v.Major % 100;
         return v.Major >= 1000
-            ? year * 1_000_000 + v.Minor * 10_000 + v.Build * 100 + Math.Max(0, v.Revision) / 100
+            ? year * 1_000_000 + v.Minor * 10_000 + v.Build * 100 + (v.Revision >= 100 ? v.Revision / 100 : Math.Max(0, v.Revision))
             : year * 1_000_000 + v.Minor * 10_000 + v.Build;
     }
 

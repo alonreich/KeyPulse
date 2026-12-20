@@ -14,6 +14,21 @@ internal static class DevRun
             DevRunConfig dev = cfg.DevRun ?? throw new BlockedException("DEV RUN BLOCKED - build\\app.json has no devRun section", ["Add a devRun section (project, exe) to build\\app.json."]);
             var ctx = new Context { Root = root, Config = cfg, Dev = true, DevRun = true, Version = Versioning.Dev(cfg.Scheme, DateTime.UtcNow) };
             Steps.Run(cfg.Checks.Where(s => s.When == "devrun" || (s.Raw.TryGetProperty("devRun", out var d) && d.GetBoolean())).Select(s => s.When == "devrun" ? s : new Step(s.Raw) ), ctx, log);
+            if (dev.Command.Length > 0)
+            {
+                string devHome = Environment.ExpandEnvironmentVariables(dev.Home);
+                Directory.CreateDirectory(devHome);
+                var cmd = new ProcessStartInfo(dev.Command[0]) { WorkingDirectory = root, UseShellExecute = false };
+                foreach (string a in dev.Command.Skip(1)) cmd.ArgumentList.Add(a.Replace("{devHome}", devHome, StringComparison.Ordinal).Replace("{repo}", root, StringComparison.Ordinal));
+                foreach ((string k, string v) in dev.Env)
+                    cmd.EnvironmentVariables[k] = Environment.ExpandEnvironmentVariables(v.Replace("{devHome}", devHome, StringComparison.Ordinal).Replace("{repo}", root, StringComparison.Ordinal));
+                log.Success($"[DEV] Starting {string.Join(' ', dev.Command)} (sandbox: {dev.Home})...");
+                using Process started = Process.Start(cmd)!;
+                if (!dev.Wait) return 0;
+                started.WaitForExit();
+                return started.ExitCode;
+            }
+            if (dev.Project is null || dev.Exe is null) throw new BlockedException("DEV RUN BLOCKED - devRun needs project and exe, or run", ["Add devRun.project and devRun.exe (a .NET app) or devRun.run (a command) to build\\app.json."]);
             Steps.CloseRepoProcesses(root, log);
             string app = Path.Combine(runDir, "app");
             string[] publish = ["build", Path.Combine(root, dev.Project), "-c", dev.Configuration, "-o", app, "-nologo", "-v", "m", "-p:PublishAot=false"];

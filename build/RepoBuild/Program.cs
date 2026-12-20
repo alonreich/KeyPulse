@@ -22,7 +22,7 @@ internal static class Program
 
         DateTime started = DateTime.Now;
         using var log = new Log(Path.Combine(root, "build.log"));
-        var ctx = new Context { Root = root, Config = cfg, Dev = dev, Version = dev ? Versioning.Dev(cfg.Scheme, DateTime.UtcNow) : Versioning.Release(cfg.Scheme, DateTime.UtcNow, Versioning.ReadCurrent(cfg, root)) };
+        var ctx = new Context { Root = root, Config = cfg, Dev = dev, Version = dev || checksOnly ? Versioning.Dev(cfg.Scheme, DateTime.UtcNow) : Versioning.Release(cfg.Scheme, DateTime.Now, Versioning.ExistingTags()) };
         ctx.Thumbprint = Signing.FindThumbprint(cfg, root);
         int exit;
         try
