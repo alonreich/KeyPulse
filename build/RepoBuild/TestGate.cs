@@ -37,7 +37,7 @@ internal static class TestGate
             case 4:
                 throw new BlockedException(title + " - THE USER STOPPED THE TESTS", ["The user pressed Stop on the test overlay. Do not run builds or tests again until they say so.", "Remind them at the end of the session that the tests have not been run."], 4);
             case 5:
-                throw new BlockedException(title + " - THE USER PAUSED THE TESTS", ["The tests are frozen until the user presses Play.", "Run \"developer_tools\\Run_Tests.cmd wait\" later, then run this build again."], 5);
+                throw new BlockedException(title + " - THE TESTS ARE PAUSED OR STILL RUNNING", ["The PAUSED or WAITING line above says which: paused = frozen until the user presses Play; waiting = still running after 8 minutes (an agent's run; in a terminal it waits as long as needed).", "Run \"developer_tools\\Run_Tests.cmd wait\" until it ends, then run this build again. Do not start the tests again meanwhile."], 5);
             case 3:
                 return false;
             default:
