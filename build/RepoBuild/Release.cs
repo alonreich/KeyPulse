@@ -68,32 +68,58 @@ internal static class Release
         return new Plan(ctx.Version, tag, branch, baseSha, notes);
     }
 
-    private static void RequireGreenCi(string sha, List<string> required, List<string> problems)
+    private static void RequireGreenCi(string sha, List<string> required, List<string> problems) =>
+        problems.AddRange(CiProblems(sha, required, at =>
+            Cli.Capture("gh", "api", $"repos/{{owner}}/{{repo}}/commits/{at}/check-runs?per_page=100") is (0, string json) ? json : null));
+
+    internal static List<string> CiProblems(string sha, IReadOnlyCollection<string> required, Func<string, string?> checkRuns)
     {
-        (int code, string json) = Cli.Capture("gh", "api", $"repos/{{owner}}/{{repo}}/commits/{sha}/check-runs?per_page=100");
-        if (code != 0) { problems.Add("Could not read the CI results of this commit from GitHub (gh api). A release needs green CI."); return; }
-        try
+        var problems = new List<string>();
+        var open = new List<string>(required);
+        string at = sha;
+        for (int depth = 0; depth < 100; depth++)
         {
-            using JsonDocument doc = JsonDocument.Parse(json);
-            var latest = doc.RootElement.GetProperty("check_runs").EnumerateArray()
-                .GroupBy(r => r.GetProperty("name").GetString() ?? string.Empty)
-                .Select(g => g.OrderByDescending(r => r.TryGetProperty("started_at", out JsonElement s) ? s.GetString() : string.Empty, StringComparer.Ordinal).First())
-                .ToDictionary(r => r.GetProperty("name").GetString() ?? string.Empty, r => r.Clone());
-            IEnumerable<string> names = required.Count > 0 ? required : latest.Keys;
-            if (required.Count == 0 && latest.Count == 0) problems.Add("No CI has run on this commit yet. Push, wait for GitHub Actions to finish, then run again.");
-            foreach (string name in names)
+            Dictionary<string, JsonElement> runs;
+            try
             {
-                if (!latest.TryGetValue(name, out JsonElement run)) { problems.Add($"CI job '{name}' has not run on this commit. Wait for it, then run again."); continue; }
-                string st = run.GetProperty("status").GetString() ?? string.Empty;
-                string concl = run.TryGetProperty("conclusion", out JsonElement c) && c.ValueKind == JsonValueKind.String ? c.GetString()! : string.Empty;
-                if (st != "completed") problems.Add($"CI job '{name}' is still {st}. Rerun in a few minutes.");
-                else if (concl is not ("success" or "skipped" or "neutral")) problems.Add($"CI job '{name}' did not pass ({concl}). Fix it first.");
+                if (checkRuns(at) is not { } json) { problems.Add("Could not read the CI results of this commit from GitHub (gh api). A release needs green CI."); return problems; }
+                using JsonDocument doc = JsonDocument.Parse(json);
+                runs = doc.RootElement.GetProperty("check_runs").EnumerateArray()
+                    .GroupBy(r => r.GetProperty("name").GetString() ?? string.Empty)
+                    .ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.TryGetProperty("started_at", out JsonElement s) ? s.GetString() : string.Empty, StringComparer.Ordinal).First().Clone());
+                if (depth == 0 && required.Count == 0 && runs.Count == 0) problems.Add("No CI has run on this commit yet. Push, wait for GitHub Actions to finish, then run again.");
+                foreach (string name in depth == 0 ? runs.Keys.Union(open).ToList() : open.ToList())
+                {
+                    if (!runs.TryGetValue(name, out JsonElement run)) continue;
+                    open.Remove(name);
+                    string st = run.GetProperty("status").GetString() ?? string.Empty;
+                    string concl = run.TryGetProperty("conclusion", out JsonElement c) && c.ValueKind == JsonValueKind.String ? c.GetString()! : string.Empty;
+                    if (st != "completed") problems.Add($"CI job '{name}' is still {st}. Rerun in a few minutes.");
+                    else if (concl != "success" && (required.Contains(name) || concl is not ("skipped" or "neutral"))) problems.Add($"CI job '{name}' did not pass ({concl}). Fix it first.");
+                }
             }
+            catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException)
+            {
+                problems.Add("The CI results from GitHub could not be read.");
+                return problems;
+            }
+            if (open.Count == 0 || !ChangedOnlyText(at)) break;
+            (int code, string parent) = Cli.Git("rev-parse", "--verify", "--quiet", at + "^");
+            if (code != 0) break;
+            at = parent;
         }
-        catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException)
-        {
-            problems.Add("The CI results from GitHub could not be read.");
-        }
+        problems.AddRange(open.Select(name => $"CI job '{name}' has not run on {(at == sha ? "this commit" : "the last code change " + at[..Math.Min(8, at.Length)])}. Wait for it, then run again."));
+        return problems;
+    }
+
+    internal static bool IsText(string path) =>
+        path is "developer_tools/test-window.json" ||
+        (path.EndsWith(".md", StringComparison.Ordinal) && (!path.Contains('/') || path.StartsWith("docs/", StringComparison.Ordinal)));
+
+    private static bool ChangedOnlyText(string sha)
+    {
+        (int code, string names) = Cli.Git("diff", "--name-only", "--no-renames", sha + "^", sha);
+        return code == 0 && names.Length > 0 && names.Split('\n').All(n => IsText(n.Trim()));
     }
 
     public static void CommitVersion(Plan plan, Context ctx, Log log)

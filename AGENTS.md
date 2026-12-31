@@ -27,8 +27,12 @@
    - A `FOCUS` line = that test took the keyboard from the user. Give it the test category `OpensWindow` and list it under `"windows"` of its check in `build/app.json` (example: Epic-Games_Account_Switcher). Do the same for every new test that opens a real window, browser or app, or touches the user's clipboard program.
 7. **Leak check.** Run `.\developer_tools\Sanitize_Check.cmd`. Real leak = remove it. False alarm = leave the code alone and add a line to `build/sanitize-allowlist.txt`. Already committed, or not sure = ask the user.
 8. **Commit and push to `main`.** No need to ask when steps 4 to 7 are clean. Only your own files. Pull request only if `main` is protected. GitHub has commits you do not have and they do not merge cleanly? Stop and tell the user.
+9. **Check GitHub after every push.** Run `.\developer_tools\Run_Tests.cmd github`: it waits for the GitHub checks of your commit. You can run commands in the background? Add `--forever` and go on when it ends. What the exit code means:
+   - `0` green: finished.
+   - `1` red: the task is not finished. The `FAILED` lines say what broke. Fix the cause, then do steps 4 to 9 again. The test passes on the PC and fails only on GitHub? Make the test reliable; do not just start it again. Red for a reason you did not cause and cannot fix? Tell the user.
+   - `5` still running: run it once more later. Still `5`? End your message with "GitHub checks still running" and the project.
 
-Only docs changed? Skip steps 5 and 6.
+Only docs changed? Skip steps 5 and 6. GitHub then runs only the leak check, not the tests.
 
 ## Changelog: `docs/CHANGELOG.md`
 

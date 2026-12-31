@@ -3,8 +3,10 @@ name: CI / Automated Quality Gate
 on:
   push:
     branches: [ main ]
+    paths-ignore: ['*.md', 'docs/**/*.md', 'developer_tools/test-window.json']
   pull_request:
     branches: [ main ]
+    paths-ignore: ['*.md', 'docs/**/*.md', 'developer_tools/test-window.json']
 
 jobs:
   build-and-test:
