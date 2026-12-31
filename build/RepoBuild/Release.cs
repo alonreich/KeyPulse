@@ -103,31 +103,34 @@ internal static class Release
         if (cfg.ChangelogPromote && cfg.ChangelogLatest is null) Versioning.Promote(ctx.Root, cfg.Changelog, cfg.ChangelogPending, plan.Version, cfg.ChangelogFormat);
         Versioning.Promote(ctx.Root, cfg.TechChangelog, cfg.TechChangelogPending, plan.Version, cfg.TechChangelogFormat);
         if (cfg.NotesPromote is not null) Steps.Run([cfg.NotesPromote], ctx, log);
-        var add = new List<string> { "add", "--" };
-        add.AddRange(cfg.VersionFiles.Select(f => f.Path));
-        if (cfg.Changelog is not null) add.Add(cfg.Changelog);
-        if (cfg.TechChangelog is not null) add.Add(cfg.TechChangelog);
-        add.AddRange(cfg.ReleaseFiles);
-        if (Cli.Git([.. add]).Exit != 0) throw new StepFailed("The release files could not be staged.");
+        if (Cli.Git(["add", "--", .. StampedFiles(cfg)]).Exit != 0) throw new StepFailed("The release files could not be staged.");
         bool changed = Cli.Git("diff", "--cached", "--quiet").Exit != 0;
         if ((changed && Cli.Git("commit", "-q", "-m", "release: " + plan.Tag).Exit != 0) || Cli.Git("tag", "-a", plan.Tag, "-m", $"{cfg.Name} {plan.Tag}").Exit != 0)
             throw new StepFailed("The release commit or tag could not be created.");
         log.Info($"[RELEASE] Committed the version stamp and tagged {plan.Tag} (local only until the build succeeds).");
     }
 
-    public const string WindowSettings = "developer_tools/test-window.json";
+    private static List<string> StampedFiles(Config cfg)
+    {
+        List<string> files = [.. cfg.VersionFiles.Select(f => f.Path)];
+        if (cfg.Changelog is not null) files.Add(cfg.Changelog);
+        if (cfg.TechChangelog is not null) files.Add(cfg.TechChangelog);
+        files.AddRange(cfg.ReleaseFiles);
+        return files;
+    }
 
-    public static void Undo(Plan plan, Log log)
+    public static void Undo(Plan plan, Config cfg, Log log)
     {
         Cli.Git("tag", "-d", plan.Tag);
-        string window = Path.Combine(Cli.Git("rev-parse", "--show-toplevel").Out, WindowSettings);
-        string? kept = File.Exists(window) ? File.ReadAllText(window) : null;
-        bool reset = Cli.Git("reset", "--hard", "--quiet", plan.BaseSha).Exit == 0;
-        if (kept is not null) File.WriteAllText(window, kept);
-        if (reset)
+        bool committed = Cli.Git("rev-parse", "HEAD").Out != plan.BaseSha;
+        bool ours = Cli.Git("rev-parse", "HEAD^").Out == plan.BaseSha && Cli.Git("log", "-1", "--format=%s").Out == "release: " + plan.Tag;
+        bool undone = committed
+            ? ours && Cli.Git("reset", "--keep", "--quiet", plan.BaseSha).Exit == 0
+            : Cli.Git(["restore", "--staged", "--worktree", "--source=" + plan.BaseSha, "--", .. StampedFiles(cfg)]).Exit == 0;
+        if (undone)
             log.Warn($"[RELEASE] Undone: back at the starting commit, tag {plan.Tag} removed. Nothing was published.");
         else
-            log.Warn("[RELEASE] Could not return to the starting commit; check `git status` and `git tag`.");
+            log.Warn("[RELEASE] Could not return to the starting commit without losing newer work, so the files were left as they are. The release commit is still on this PC only: check `git status` and `git log`.");
     }
 
     public static bool TreeClean(Log log)
@@ -143,6 +146,11 @@ internal static class Release
     {
         int exit = Cli.Stream("git", ["push", "--atomic", "origin", "HEAD:" + plan.Branch, "refs/tags/" + plan.Tag], log);
         if (exit == 0) return true;
+        if (Cli.Git("ls-remote", "origin", $"refs/tags/{plan.Tag}^{{}}").Out.StartsWith(Cli.Git("rev-parse", "HEAD").Out + "\t", StringComparison.Ordinal))
+        {
+            log.Warn("[RELEASE] The push reported an error, but GitHub has the release commit and tag. Continuing.");
+            return true;
+        }
         log.Error("ERROR: [RELEASE] The release commit and tag could not be pushed (someone pushed meanwhile, or no network).");
         return false;
     }

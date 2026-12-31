@@ -17,6 +17,14 @@ function Write-Blocked([string]$Title, [string[]]$Lines) {
     Write-Host ''
 }
 
+function Get-PinnedSdk {
+    $pin = Join-Path $repo 'global.json'
+    if (-not (Test-Path -LiteralPath $pin)) { return '' }
+    $sdk = ([IO.File]::ReadAllText($pin) | ConvertFrom-Json).sdk
+    if ($sdk.rollForward -ne 'disable') { return '' }
+    return [string]$sdk.version
+}
+
 function Get-RequiredSdkMajor {
     $files = @()
     try { $files = @(& git -C $repo ls-files -- '*.csproj' '*.props' 2>$null | ForEach-Object { Join-Path $repo $_ }) } catch { $files = @() }
@@ -44,6 +52,8 @@ function Test-Sdk([string]$Dotnet, [int]$Major) {
     $output = @(& $Dotnet --version 2>$null)
     if ($LASTEXITCODE -ne 0 -or $output.Count -eq 0) { return $false }
     $version = ([string]$output[0]).Trim()
+    $pinned = Get-PinnedSdk
+    if ($pinned) { return $version -eq $pinned }
     return ([int](($version -split '\.')[0])) -ge $Major
 }
 
@@ -65,7 +75,9 @@ function Install-LocalSdk([int]$Major) {
             Write-Blocked 'BLOCKED: the downloaded .NET installer is not validly signed by Microsoft' @('It was NOT run.', "Fix: winget install Microsoft.DotNet.SDK.$Major")
             return $false
         }
-        & powershell -NoProfile -ExecutionPolicy Bypass -File $script -Channel "$Major.0" -InstallDir $localDotnet -NoPath
+        $pinned = Get-PinnedSdk
+        $which = if ($pinned) { '-Version', $pinned } else { '-Channel', "$Major.0" }
+        & powershell -NoProfile -ExecutionPolicy Bypass -File $script @which -InstallDir $localDotnet -NoPath
         return $LASTEXITCODE -eq 0
     }
     catch {

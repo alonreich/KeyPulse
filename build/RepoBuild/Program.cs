@@ -165,12 +165,24 @@ internal static class Program
                 foreach ((string kind, string value) in terms)
                 {
                     var rx = new Regex(@"(?<![A-Za-z0-9])" + Regex.Escape(value) + @"(?![A-Za-z0-9])", RegexOptions.IgnoreCase);
-                    if (rx.IsMatch(ascii) || rx.IsMatch(wide))
+                    if (TextHit(rx, ascii) || TextHit(rx, wide))
                         throw new StepFailed($"[Privacy] {Path.GetFileName(file)} contains your {kind} (a build path, Company/Copyright field or URL). Not shipping it.");
                 }
             }
         }
         log.Success($"[Privacy] The deliverables contain none of your {terms.Select(t => t.Kind).Distinct().Count()} kinds of identity.");
+    }
+
+    private static bool TextChar(char c) => c == '\0' || c is >= '\t' and <= '\r' || c is >= ' ' and <= '~';
+
+    private static bool TextHit(Regex rx, string s)
+    {
+        foreach (Match m in rx.Matches(s))
+        {
+            int end = m.Index + m.Length;
+            if (TextChar(m.Index > 0 ? s[m.Index - 1] : ' ') && TextChar(end < s.Length ? s[end] : ' ')) return true;
+        }
+        return false;
     }
 
     private static int OfficialRelease(Context ctx, Log log)
@@ -206,22 +218,22 @@ internal static class Program
             log.Info($"Watch it: https://github.com/{repoName}/actions/workflows/{wf}");
             return 0;
         }
-        Release.CommitVersion(plan, ctx, log);
-        if (cfg.NotesFile is { } notesFile && File.Exists(Path.Combine(ctx.Root, notesFile)))
-            plan = plan with { Notes = File.ReadAllText(Path.Combine(ctx.Root, notesFile)).Trim() };
         try
         {
+            Release.CommitVersion(plan, ctx, log);
+            if (cfg.NotesFile is { } notesFile && File.Exists(Path.Combine(ctx.Root, notesFile)))
+                plan = plan with { Notes = File.ReadAllText(Path.Combine(ctx.Root, notesFile)).Trim() };
             BuildAll(ctx, log);
             if (!Release.TreeClean(log)) throw new StepFailed("The build changed tracked files (listed above).");
         }
         catch
         {
-            Release.Undo(plan, log);
+            Release.Undo(plan, cfg, log);
             throw;
         }
         if (!Release.Push(plan, log))
         {
-            Release.Undo(plan, log);
+            Release.Undo(plan, cfg, log);
             log.Warn("BUILD OK - but nothing was published: the release commit and tag could not be pushed.");
             return 2;
         }

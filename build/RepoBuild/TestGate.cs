@@ -9,19 +9,14 @@ internal static class TestGate
         if (Environment.GetEnvironmentVariable("TESTGATE") is "off" or "0" || Environment.GetEnvironmentVariable("CI") is { Length: > 0 }) return null;
         foreach (string dir in new[] { Path.Combine(root, "Compiled"), Path.Combine(root, "..", "Sanitization", "Compiled") })
             if (File.Exists(Path.Combine(dir, Exe))) return Path.GetFullPath(Path.Combine(dir, Exe));
-        string drive = Path.GetPathRoot(Path.GetFullPath(root))!;
-        try
-        {
-            foreach (string d in Directory.EnumerateDirectories(drive))
-                if (File.Exists(Path.Combine(d, "Sanitization", "Compiled", Exe))) return Path.Combine(d, "Sanitization", "Compiled", Exe);
-        }
-        catch (UnauthorizedAccessException) { }
         return null;
     }
 
     public static bool Run(Context ctx, Log log, string title)
     {
         if (Step.Ci || ctx.Config.Checks.Count == 0 || Find(ctx.Root) is not { } exe) return false;
+        if (OperatingSystem.IsWindows() && LeakScan.OpenToEveryone(exe) is { } open)
+            throw new BlockedException(title, [$"Every account on this PC can change {open}, so the test tool was not started. Fix: powershell -ExecutionPolicy Bypass -File build\\Folder-Access.ps1 -Folder \"{Path.GetDirectoryName(Path.GetDirectoryName(exe))}\" -Fix"]);
         log.Info("[TESTS] Running the checks through test-gate: a small overlay on the second screen with Pause and Stop.");
         var args = new List<string> { "run", ctx.Root };
         if (!ctx.Dev) args.Add("--release");

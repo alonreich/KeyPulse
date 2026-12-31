@@ -1,5 +1,8 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
+using System.Security.Principal;
 
 namespace RepoBuild;
 
@@ -19,6 +22,23 @@ internal static class LeakScan
         return candidates.FirstOrDefault(c => c.Length > 0 && File.Exists(c));
     }
 
+    [SupportedOSPlatform("windows")]
+    internal static string? OpenToEveryone(string exe)
+    {
+        const FileSystemRights change = FileSystemRights.WriteData | FileSystemRights.AppendData | FileSystemRights.DeleteSubdirectoriesAndFiles | FileSystemRights.Delete
+            | FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership | (FileSystemRights)0x50000000;
+        string[] broad = ["S-1-1-0", "S-1-5-7", "S-1-5-11", "S-1-5-32-545", "S-1-5-32-546"];
+        string? folder = Path.GetDirectoryName(Path.GetFullPath(exe));
+        string? parent = Path.GetDirectoryName(folder);
+        FileSystemSecurity[] rules = [new FileInfo(exe).GetAccessControl(), new DirectoryInfo(folder!).GetAccessControl()];
+        if (parent is not null && Path.GetDirectoryName(parent) is not null) rules = [.. rules, new DirectoryInfo(parent).GetAccessControl()];
+        for (int i = 0; i < rules.Length; i++)
+            foreach (FileSystemAccessRule rule in rules[i].GetAccessRules(true, true, typeof(SecurityIdentifier)))
+                if (rule.AccessControlType == AccessControlType.Allow && broad.Contains(rule.IdentityReference.Value) && (rule.FileSystemRights & change) != 0)
+                    return i == 0 ? exe : i == 1 ? folder : parent;
+        return null;
+    }
+
     public static void Check(string root, List<string> problems, Log log)
     {
         log.Info("[LEAK SCAN] Scanning files, hidden folders and every commit for secrets and personal data...");
@@ -26,6 +46,11 @@ internal static class LeakScan
         if (exe is null)
         {
             problems.Add(@"The leak scanner ai-sanitize.exe was not found (SANITIZE_EXE, developer_tools\Sanitize, or Sanitization\Compiled next to the repository). Build Sanitization once with its dev_build.cmd.");
+            return;
+        }
+        if (OperatingSystem.IsWindows() && OpenToEveryone(exe) is { } open)
+        {
+            problems.Add($"Every account on this PC can change {open}, so the leak scanner was not started. Fix: powershell -ExecutionPolicy Bypass -File build\\Folder-Access.ps1 -Folder \"{Path.GetDirectoryName(Path.GetDirectoryName(exe))}\" -Fix");
             return;
         }
         (int code, string json) = Cli.Capture(exe, "scan", root, "--low", "--json");
