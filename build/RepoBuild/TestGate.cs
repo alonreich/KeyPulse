@@ -33,6 +33,11 @@ internal static class TestGate
                 throw new BlockedException(title + " - THE USER STOPPED THE TESTS", ["The user pressed Stop on the test overlay. Do not run builds or tests again until they say so.", "Remind them at the end of the session that the tests have not been run."], 4);
             case 5:
                 throw new BlockedException(title + " - THE TESTS ARE PAUSED OR STILL RUNNING", ["The PAUSED or WAITING line above says which: paused = frozen until the user presses Play; waiting = still running after 8 minutes (an agent's run; in a terminal it waits as long as needed).", "Run \"developer_tools\\Run_Tests.cmd wait\" until it ends, then run this build again. Do not start the tests again meanwhile."], 5);
+            case 6:
+                if (!ctx.Dev)
+                    throw new BlockedException(title + " - SOME TESTS ARE LEFT", ["Tests that open windows were not run because the user is playing a game (the NOT RUN list above names them).", "After the game run \"developer_tools\\Run_Tests.cmd left\", then run this build again."], 6);
+                log.Warn("[TESTS] Everything that ran passed, but tests that open windows are LEFT because the user is playing a game (the NOT RUN list above). After the game: developer_tools\\Run_Tests.cmd left");
+                return true;
             case 3:
                 return false;
             default:

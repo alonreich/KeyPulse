@@ -11,7 +11,7 @@
 <!-- shared:start (same text in every project; edit it only in Sanitization/docs/agents/AGENTS.shared.md) -->
 ## Every task, in this order
 
-1. **Look.** Run `git status`. Files already changed are not yours. Leave them alone. Except `developer_tools/test-window.json` (the test window's saved size, place and sound; it changes when the user moves the window): commit it with your work, never revert it. Builds and release checks ignore it.
+1. **Look.** Run `git status`. Run `.\developer_tools\Run_Tests.cmd status`: a `NOT RUN` list = tests an earlier session could not run; run them in step 6 with `left`, even if you change no code. Files already changed are not yours. Leave them alone. Except `developer_tools/test-window.json` (the test window's saved size, place and sound; it changes when the user moves the window): commit it with your work, never revert it. Builds and release checks ignore it.
 2. **Read.** The "Read first" doc above, then only the docs your task needs. Search long files, do not read them whole.
 3. **Change the code.** Write no comments in it.
 4. **Docs and changelog.** Fix every doc your change made wrong. Then add your lines under `## Unreleased` in `docs/CHANGELOG.md` (format below).
@@ -20,6 +20,11 @@
    - `0` passed. `1` failed: the FAILED lines say which test and why.
    - `5` **the tests are paused by the user** (they are probably playing a game) **or still running** after 8 minutes: the `PAUSED` or `WAITING` line says which. Start no other test or build. Work on what needs no tests, then run `.\developer_tools\Run_Tests.cmd wait`.
    - `4` **the user pressed Stop.** Run no tests and no builds for the rest of the session unless the user says so. Finish the work without them. In your final message, list "Tests NOT run yet" as pending, by project. When the user says "run the tests": `.\developer_tools\Run_Tests.cmd allow`, then `.\developer_tools\Run_Tests.cmd`.
+   - `6` **what ran passed, but tests that open windows were NOT run: the user is playing a game.** The `NOT RUN` list names them and why. They are not passed, so the task is not finished:
+     1. Finish everything else and commit, but do not push.
+     2. Run `.\developer_tools\Run_Tests.cmd left`. It waits until the game is closed, then runs only those tests. You can run commands in the background? Add `--forever` and go on when it ends. You cannot? Run it once, not in a loop.
+     3. `0`: push. Still `6`: end your message with "Tests NOT run yet", the project, the test names and "you were playing a game". When the user says "run the tests", do step 2 again.
+   - A `FOCUS` line = that test took the keyboard from the user. Give it the test category `OpensWindow` and list it under `"windows"` of its check in `build/app.json` (example: Epic-Games_Account_Switcher). Do the same for every new test that opens a real window, browser or app, or touches the user's clipboard program.
 7. **Leak check.** Run `.\developer_tools\Sanitize_Check.cmd`. Real leak = remove it. False alarm = leave the code alone and add a line to `build/sanitize-allowlist.txt`. Already committed, or not sure = ask the user.
 8. **Commit and push to `main`.** No need to ask when steps 4 to 7 are clean. Only your own files. Pull request only if `main` is protected. GitHub has commits you do not have and they do not merge cleanly? Stop and tell the user.
 
