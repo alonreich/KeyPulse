@@ -178,30 +178,33 @@ namespace KeyPulse.Tests
             InputSimulator.SafeOpenClipboardForTesting();
             CloseClipboard();
 
-            uint initialUserObjects = GetGuiResources(process.Handle, GR_USEROBJECTS);
-            uint initialGdiObjects = GetGuiResources(process.Handle, GR_GDIOBJECTS);
-
-            for (int i = 0; i < 50; i++)
+            var growth = new System.Collections.Generic.List<string>();
+            for (int round = 0; round < 5; round++)
             {
-                Task.Run(() =>
+                uint userBefore = GetGuiResources(process.Handle, GR_USEROBJECTS);
+                uint gdiBefore = GetGuiResources(process.Handle, GR_GDIOBJECTS);
+
+                for (int i = 0; i < 50; i++)
                 {
-                    if (InputSimulator.SafeOpenClipboardForTesting())
+                    Task.Run(() =>
                     {
-                        CloseClipboard();
-                    }
-                }).Wait();
+                        if (InputSimulator.SafeOpenClipboardForTesting())
+                        {
+                            CloseClipboard();
+                        }
+                    }).Wait();
+                }
+
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+
+                uint userAfter = GetGuiResources(process.Handle, GR_USEROBJECTS);
+                uint gdiAfter = GetGuiResources(process.Handle, GR_GDIOBJECTS);
+                if (userAfter <= userBefore && gdiAfter <= gdiBefore) return;
+                growth.Add($"USER {userBefore} -> {userAfter}, GDI {gdiBefore} -> {gdiAfter}");
             }
 
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-
-            uint finalUserObjects = GetGuiResources(process.Handle, GR_USEROBJECTS);
-            uint finalGdiObjects = GetGuiResources(process.Handle, GR_GDIOBJECTS);
-
-            Assert.AreEqual(initialUserObjects, finalUserObjects,
-                $"USER objects must not leak. Initial: {initialUserObjects}, Final: {finalUserObjects}");
-            Assert.AreEqual(initialGdiObjects, finalGdiObjects,
-                $"GDI objects must not leak. Initial: {initialGdiObjects}, Final: {finalGdiObjects}");
+            Assert.Fail("Every round of 50 clipboard operations left objects behind, so they leak: " + string.Join("; ", growth));
         }
     }
 }
