@@ -39,7 +39,7 @@
     <PackageReference Include="System.Windows.Extensions" Version="10.0.11" />
     <!-- ISSUE_3: DPAPI, so targets are protected with a key tied to the Windows account instead of
          one hard-coded into the executable. NativeAOT-safe. -->
-    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.0" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.1" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Assets\click.wav" />
