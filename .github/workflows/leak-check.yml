@@ -43,7 +43,7 @@ jobs:
             if ($LASTEXITCODE -eq 0) { break }
             Start-Sleep -Seconds 10
           }
-          if (Test-Path "$dir/source/src/Sanitization.Cli") { dotnet publish "$dir/source/src/Sanitization.Cli/Sanitization.Cli.csproj" -c Release -p:PublishAot=false -p:SelfContained=false -v quiet -o "$dir/tool" }
+          if (Test-Path "$dir/source/src/Sanitization.Cli") { Set-Location "$dir/source"; dotnet publish src/Sanitization.Cli/Sanitization.Cli.csproj -c Release -p:PublishAot=false -p:SelfContained=false -v quiet -o "$dir/tool" }
           if (-not (Test-Path "$dir/tool/ai-sanitize.exe")) { Write-Host '::error::The leak checker could not be built, so NOTHING WAS CHECKED. This is not a leak.'; exit 1 }
 
       - name: Leak check
